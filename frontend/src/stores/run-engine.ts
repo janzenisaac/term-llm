@@ -636,9 +636,7 @@ export class RunEngine {
     const sessionId = session.id;
     let attachmentParts: Record<string, unknown>[];
     try {
-      attachmentParts = await Promise.all(
-        attachments.map((entry) => this.composer.attachmentInput(entry)),
-      );
+      attachmentParts = await this.composer.attachmentInputs(attachments);
       // Draft MCP is promoted server-side when the response is admitted. Finish
       // any selection edit that already started before that admission, without
       // importing MCP for untouched drafts or ordinary sends.
@@ -721,11 +719,10 @@ export class RunEngine {
     const streamOwner = this.supervisors.begin(sessionId, run.responseId);
     this.composer.sendPending.value = false;
     let ownerID = sessionId;
-    const inputContent: unknown = options.contentParts?.length
-      ? [...options.contentParts, ...(inputText ? [{ type: 'input_text', text: inputText }] : [])]
-      : attachmentParts.length > 0
-        ? [...attachmentParts, ...(inputText ? [{ type: 'input_text', text: inputText }] : [])]
-        : inputText;
+    const parts = options.contentParts?.length ? options.contentParts : attachmentParts;
+    const inputContent: unknown = parts.length
+      ? [...parts, ...(inputText ? [{ type: 'input_text', text: inputText }] : [])]
+      : inputText;
     // Capture once for this human intent; unknown-outcome retries must not
     // acquire a newly enrolled device/window as their destination.
     const notificationOrigin =
