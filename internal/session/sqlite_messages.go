@@ -1700,23 +1700,40 @@ func scanMessageRows(rows *sql.Rows) ([]Message, error) {
 	var messages []Message
 	for rows.Next() {
 		var msg Message
-		var partsJSON string
-		var durationMs sql.NullInt64
-		err := rows.Scan(&msg.ID, &msg.SessionID, &msg.Role, &partsJSON,
-			&msg.TextContent, &durationMs, &msg.TurnIndex, &msg.CreatedAt, &msg.Sequence, &msg.CompactionTail,
-			&msg.AuthorID, &msg.ClientMessageID, &msg.ResponseID, &msg.AssistantSegmentOrdinal, &msg.SegmentStartSequence, &msg.SegmentEndSequence)
-		if err != nil {
-			return nil, fmt.Errorf("scan message: %w", err)
-		}
-		if durationMs.Valid {
-			msg.DurationMs = durationMs.Int64
-		}
-		if err := msg.SetPartsFromJSON(partsJSON); err != nil {
-			return nil, fmt.Errorf("deserialize parts: %w", err)
+		if err := scanMessage(rows, &msg, "scan message"); err != nil {
+			return nil, err
 		}
 		messages = append(messages, msg)
 	}
 	return messages, rows.Err()
+}
+
+func scanMessage(row interface{ Scan(...any) error }, msg *Message, label string) error {
+	var partsJSON string
+	var durationMs sql.NullInt64
+	if err := row.Scan(&msg.ID, &msg.SessionID, &msg.Role, &partsJSON,
+		&msg.TextContent, &durationMs, &msg.TurnIndex, &msg.CreatedAt, &msg.Sequence, &msg.CompactionTail,
+		&msg.AuthorID, &msg.ClientMessageID, &msg.ResponseID, &msg.AssistantSegmentOrdinal, &msg.SegmentStartSequence, &msg.SegmentEndSequence); err != nil {
+		return fmt.Errorf("%s: %w", label, err)
+	}
+	if durationMs.Valid {
+		msg.DurationMs = durationMs.Int64
+	}
+	if err := msg.SetPartsFromJSON(partsJSON); err != nil {
+		return fmt.Errorf("deserialize parts: %w", err)
+	}
+	return nil
+}
+
+func scanMessageLookup(row *sql.Row, label string) (*Message, error) {
+	var msg Message
+	if err := scanMessage(row, &msg, label); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return &msg, nil
 }
 
 // GetMessagesPageDescending retrieves messages for a session in reverse
@@ -1747,25 +1764,7 @@ func (s *SQLiteStore) GetMessageByID(ctx context.Context, msgID int64) (*Message
 		SELECT `+s.messageSelectCols()+`
 		FROM messages
 		WHERE id = ?`, msgID)
-	var msg Message
-	var partsJSON string
-	var durationMs sql.NullInt64
-	err := row.Scan(&msg.ID, &msg.SessionID, &msg.Role, &partsJSON,
-		&msg.TextContent, &durationMs, &msg.TurnIndex, &msg.CreatedAt, &msg.Sequence, &msg.CompactionTail,
-		&msg.AuthorID, &msg.ClientMessageID, &msg.ResponseID, &msg.AssistantSegmentOrdinal, &msg.SegmentStartSequence, &msg.SegmentEndSequence)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, fmt.Errorf("scan message: %w", err)
-	}
-	if durationMs.Valid {
-		msg.DurationMs = durationMs.Int64
-	}
-	if err := msg.SetPartsFromJSON(partsJSON); err != nil {
-		return nil, fmt.Errorf("deserialize parts: %w", err)
-	}
-	return &msg, nil
+	return scanMessageLookup(row, "scan message")
 }
 
 // GetMessagesByClientMessageIDs resolves a batch through the indexed lookup.
@@ -1800,25 +1799,7 @@ func (s *SQLiteStore) GetMessageByClientMessageID(ctx context.Context, sessionID
 		WHERE session_id = ? AND client_message_id = ?
 		ORDER BY id ASC
 		LIMIT 1`, sessionID, clientMessageID)
-	var msg Message
-	var partsJSON string
-	var durationMs sql.NullInt64
-	err := row.Scan(&msg.ID, &msg.SessionID, &msg.Role, &partsJSON,
-		&msg.TextContent, &durationMs, &msg.TurnIndex, &msg.CreatedAt, &msg.Sequence, &msg.CompactionTail,
-		&msg.AuthorID, &msg.ClientMessageID, &msg.ResponseID, &msg.AssistantSegmentOrdinal, &msg.SegmentStartSequence, &msg.SegmentEndSequence)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, fmt.Errorf("scan message by client_message_id: %w", err)
-	}
-	if durationMs.Valid {
-		msg.DurationMs = durationMs.Int64
-	}
-	if err := msg.SetPartsFromJSON(partsJSON); err != nil {
-		return nil, fmt.Errorf("deserialize parts: %w", err)
-	}
-	return &msg, nil
+	return scanMessageLookup(row, "scan message by client_message_id")
 }
 
 // GetLatestVisibleMessageID retrieves the latest persisted user/assistant message id for a session.

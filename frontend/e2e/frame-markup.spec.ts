@@ -16,6 +16,18 @@ const cooperativeExample = fileURLToPath(
 const htmlLabel = 'Preview: Interactive test mock';
 const draftText = 'Keep this unsent caption.';
 const originalMessage = 'Here are the original outputs.';
+// Switching tests exercise the real sandbox protocol without scheduling a canvas
+// encode in a second renderer as the fullscreen dialog changes layout. The
+// cooperative demo's live viewport capture is tested separately below.
+const switchPreview = `<!doctype html><body><script>
+  const bytes = atob('iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAIAAABqVuVZAAAAeklEQVR4nO3QMQ0AIADAMMxgB2GoxgEPBzuaTMDSMdfWpfH9IB4gQIAAAQoHCBAgQIDCAQIECBCgcIAAAQIEKBwgQIAAAQoHCBAgQIDCAQIECBCgcIAAAQIEKBwgQIAAAQoHCBAgQIDCAQIECBCgcIAAAQIEKBwgQG8dB0C5Ws5B89kAAAAASUVORK5CYII=');
+  addEventListener('message', ({ source, origin, data }) => {
+    if (source !== parent || data?.type !== 'term-llm:frame-snapshot-request') return;
+    const png = Uint8Array.from(bytes, (byte) => byte.charCodeAt(0)).buffer;
+    source.postMessage({ type: 'term-llm:frame-snapshot-response', id: data.id, png }, origin, [png]);
+  });
+  document.body.textContent = 'Snapshot fixture ready';
+</script>`;
 // 320×240 indexed PNG: pale ground with blue upper-left and green lower-right corners.
 const fixturePNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAUAAAADwCAMAAABG801ZAAAACVBMVEXn7PIlTooqclSMOXdhAAAAuklEQVR42u3QsQ0AAAQAMPx/' +
@@ -189,9 +201,14 @@ async function openFixture(
         'content-security-policy':
           "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'",
       },
-      ...(kind === 'cooperative' || kind === 'switch'
+      ...(kind === 'cooperative'
         ? { path: cooperativeExample }
-        : { body: '<!doctype html><label>Mock field <input></label>' }),
+        : {
+            body:
+              kind === 'switch'
+                ? switchPreview
+                : '<!doctype html><label>Mock field <input></label>',
+          }),
     });
   });
   if (kind === 'video') {
@@ -227,6 +244,12 @@ async function openHTML(page: Page, cooperative = false) {
   const field = frame.getByRole('textbox', { name: 'Mock field' });
   if (!cooperative) await field.fill('Unsaved input inside the preview');
   return { preview, frame, field };
+}
+
+async function openSwitchPreview(page: Page) {
+  const { preview, frame } = await openHTML(page, true);
+  await expect(frame.getByText('Snapshot fixture ready')).toBeAttached();
+  return preview;
 }
 
 async function drawPenStroke(page: Page, surface: Locator, touch: boolean) {
@@ -463,7 +486,7 @@ for (const dirty of [false, true]) {
     isMobile,
   }) => {
     const { composer, sends } = await openFixture(page, { kind: 'switch' });
-    const { preview } = await openHTML(page, true);
+    const preview = await openSwitchPreview(page);
     const imagePencil = page.getByRole('button', { name: 'Mark up image', exact: true });
     await imagePencil.click();
     const editor = markupEditor(page);
@@ -526,7 +549,7 @@ test('keeping edits from a media viewer returns to the original inline editor', 
   isMobile,
 }) => {
   const { composer, sends } = await openFixture(page, { kind: 'switch' });
-  const { preview } = await openHTML(page, true);
+  const preview = await openSwitchPreview(page);
   await markupPencil(preview).click();
   const editor = markupEditor(page);
   const surface = editor.getByLabel('Frozen frame', { exact: true });
@@ -550,7 +573,7 @@ test('Keep editing returns to the marked frame after its last control becomes di
   isMobile,
 }) => {
   await openFixture(page, { kind: 'switch' });
-  const { preview } = await openHTML(page, true);
+  const preview = await openSwitchPreview(page);
   await page.getByRole('button', { name: 'Mark up image', exact: true }).click();
   const editor = markupEditor(page);
   const surface = editor.getByLabel('Frozen frame');
