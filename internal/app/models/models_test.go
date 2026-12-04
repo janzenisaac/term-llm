@@ -196,8 +196,12 @@ exit 1
 }
 
 func TestRunModelsQueriesConfiguredOllamaEndpoint(t *testing.T) {
-
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer ollama-key" || r.Header.Get("X-Gateway-Tenant") != "tenant" {
+			http.Error(w, "missing gateway identity", http.StatusUnauthorized)
+			t.Errorf("Ollama model request %s lacked the configured gateway identity", r.URL.Path)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api/tags":
@@ -219,7 +223,7 @@ func TestRunModelsQueriesConfiguredOllamaEndpoint(t *testing.T) {
 	if err := os.MkdirAll(configDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	configYAML := fmt.Sprintf("default_provider: ollama\nproviders:\n  ollama:\n    type: ollama\n    base_url: %s\n    model: remote-only:latest\n", server.URL)
+	configYAML := fmt.Sprintf("default_provider: ollama\nproviders:\n  ollama:\n    type: ollama\n    base_url: %s\n    api_key: ollama-key\n    headers:\n      X-Gateway-Tenant: tenant\n    model: remote-only:latest\n", server.URL)
 	if err := os.WriteFile(filepath.Join(configDir, "config.yaml"), []byte(configYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -413,7 +417,10 @@ func TestRunGeminiModelsSnapshotsCredential(t *testing.T) {
 	if got := llm.ModelIDsForConfiguredProvider(cfg, "work"); len(got) != 0 {
 		t.Errorf("rotated credential got previous catalog: %v", got)
 	}
-	setKey("first")
+	// An offline lookup must use a known credential, not reread the file.
+	pc := cfg.Providers["work"]
+	pc.ResolvedAPIKey = "first"
+	cfg.Providers["work"] = pc
 	if got := llm.ModelIDsForConfiguredProvider(cfg, "work"); !slices.Equal(got, []string{"first-only"}) {
 		t.Errorf("request credential catalog = %v", got)
 	}

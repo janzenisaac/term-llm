@@ -59,7 +59,7 @@ func RefreshDelegatedCopilotModelsIfStale(ctx context.Context, baseURL string) e
 	}
 	ctx, cancel := context.WithTimeout(ctx, copilotCatalogRefreshTimeout)
 	defer cancel()
-	models, err := fetchCopilotModels(ctx, binding.Root+"/models", binding.Token)
+	models, err := fetchCopilotModels(ctx, binding.Root+"/models", binding.Token, nil)
 	if err != nil {
 		return err
 	}
@@ -71,7 +71,7 @@ func listDelegatedCopilotModels(ctx context.Context, baseURL string) ([]ModelInf
 	if err != nil {
 		return nil, err
 	}
-	models, err := fetchCopilotModels(ctx, binding.Root+"/models", binding.Token)
+	models, err := fetchCopilotModels(ctx, binding.Root+"/models", binding.Token, nil)
 	if err == nil {
 		_ = cache.WriteModelInfoCache(copilotDelegatedCatalogKey(binding), modelInfosToCache(models))
 	}

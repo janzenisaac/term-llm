@@ -96,6 +96,10 @@ func ProviderModelIDs(provider string) []string {
 			return ids
 		}
 	}
+	return curatedProviderModelIDs(provider)
+}
+
+func curatedProviderModelIDs(provider string) []string {
 	entries := ProviderModels[provider]
 	if entries == nil {
 		return nil

@@ -19,6 +19,7 @@ import (
 	"github.com/term-llm/term-llm/internal/llm/providers/opencompat"
 	"github.com/term-llm/term-llm/internal/llm/providers/responses"
 	"github.com/term-llm/term-llm/internal/llm/schema"
+	"github.com/term-llm/term-llm/internal/providerhttp"
 	"github.com/term-llm/term-llm/internal/venice"
 )
 
@@ -717,7 +718,7 @@ func TestVeniceImageModelDiscoveryIsExplicit(t *testing.T) {
 	if got := GetImageModelIDs("venice", cfg); len(got) != 0 {
 		t.Fatalf("unexpected models %v", got)
 	}
-	if err := cache.WriteModelInfoCache(veniceImageCacheKey, []cache.CachedModel{{ID: "cached-image", Type: "image"}, {ID: "cached-edit", Type: "inpaint"}, {ID: "not-image", Type: "video"}}); err != nil {
+	if err := cache.WriteModelInfoCache(venice.MediaCacheKey(venice.CatalogScope(providerhttp.Endpoint{BaseURL: venice.BaseURL}, "test-only")), []cache.CachedModel{{ID: "cached-image", Type: "image"}, {ID: "cached-edit", Type: "inpaint"}, {ID: "not-image", Type: "video"}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := GetImageModelIDs("venice", cfg); !reflect.DeepEqual(got, []string{"cached-edit", "cached-image"}) {
@@ -940,8 +941,7 @@ func TestVeniceListModelsKeepsLiveContextLengthForUncuratedModels(t *testing.T) 
 const veniceBaseURL = "https://api.venice.ai/api/v1"
 
 const (
-	veniceCacheKey      = "venice"
-	veniceImageCacheKey = venice.ImageCacheKey
+	veniceCacheKey = "venice"
 )
 
 func nearPriceEqual(got, want float64) bool { return math.Abs(got-want) < 1e-9 }

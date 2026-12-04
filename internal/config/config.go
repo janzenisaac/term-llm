@@ -12,6 +12,7 @@ import (
 	mapstructure "github.com/go-viper/mapstructure/v2"
 	"github.com/term-llm/term-llm/internal/atomicfile"
 	"github.com/term-llm/term-llm/internal/providerspec"
+	"github.com/term-llm/term-llm/internal/proxyclient"
 	"gopkg.in/yaml.v3"
 )
 
@@ -65,10 +66,9 @@ func ValidateProviderCompatibility(name string, cfg *ProviderConfig) error {
 		return fmt.Errorf("provider %q now selects Grok subscription OAuth and cannot use api_key/url or a legacy implicit base_url; set explicit type: grok to override the subscription API; set explicit type: xai for the public xAI API or type: openai_compatible for a custom endpoint", name)
 	}
 	if len(cfg.Headers) > 0 {
-		switch InferProviderType(name, cfg.Type) {
-		case ProviderTypeAnthropic, ProviderTypeBedrock, ProviderTypeOpenAI, ProviderTypeOpenAICompat, ProviderTypeVLLM:
-		default:
-			return fmt.Errorf("provider %q: headers is only supported for anthropic, bedrock, openai, openai_compatible and vllm providers", name)
+		spec, ok := providerspec.ByType(InferProviderType(name, cfg.Type))
+		if !ok || spec.HeaderPolicy != providerspec.HeaderPolicyHTTP {
+			return fmt.Errorf("provider %q: headers is only supported for providers with a term-llm HTTP transport", name)
 		}
 	}
 	return nil
@@ -142,7 +142,7 @@ type ProviderConfig struct {
 	Reasoning                 string                `mapstructure:"reasoning"`                   // "auto"/empty, "enabled", or "disabled" for suffix-based reasoning efforts
 	Credentials               string                `mapstructure:"credentials"`                 // Provider-specific credential mode (for example "api_key" or "claude")
 	Env                       map[string]string     `mapstructure:"env"`                         // Extra subprocess env vars for providers that shell out (e.g. claude-bin)
-	Headers                   map[string]string     `mapstructure:"headers"`                     // Extra HTTP headers for Anthropic-protocol, OpenAI, OpenAI-compatible and vLLM providers (values support ${ENV}, $(), op://, file://)
+	Headers                   map[string]string     `mapstructure:"headers"`                     // Extra endpoint-scoped HTTP headers for term-llm-owned transports (values support ${ENV}, $(), op://, file://)
 	EnableHooks               bool                  `mapstructure:"enable_hooks"`                // Opt in to Claude Code hooks for claude-bin (disabled by default)
 	ThinkingSummaries         *bool                 `mapstructure:"thinking_summaries"`          // claude-bin: nil streams Claude's thinking summaries; false opts out
 	UseWebSocket              bool                  `mapstructure:"use_websocket"`               // Enable Responses-over-WebSocket for providers that support it
@@ -201,8 +201,10 @@ type ProviderConfig struct {
 
 	// Resolution tracking - provider credential discovery is deferred until needed,
 	// and expensive values are resolved lazily before inference.
-	credentialsResolved bool `mapstructure:"-"`
-	needsLazyResolution bool `mapstructure:"-"`
+	credentialsResolved bool         `mapstructure:"-"`
+	needsLazyResolution bool         `mapstructure:"-"`
+	headersResolved     bool         `mapstructure:"-"`
+	headerProviderType  ProviderType `mapstructure:"-"`
 
 	// FromDefaults is set when the entry exists only because Load registered
 	// built-in schema defaults (e.g. providers.openai.model), not because the
@@ -844,10 +846,11 @@ type LiveConfig struct {
 // LiveChatGPTConfig configures gpt-live over the ChatGPT backend. Credentials
 // come from the stored OAuth session, so there is no api_key here.
 type LiveChatGPTConfig struct {
-	Model           string `mapstructure:"model"`
-	Voice           string `mapstructure:"voice"`
-	CallBaseURL     string `mapstructure:"call_base_url"`
-	SidebandBaseURL string `mapstructure:"sideband_base_url"`
+	Headers         map[string]string `mapstructure:"headers"`
+	Model           string            `mapstructure:"model"`
+	Voice           string            `mapstructure:"voice"`
+	CallBaseURL     string            `mapstructure:"call_base_url"`
+	SidebandBaseURL string            `mapstructure:"sideband_base_url"`
 }
 
 // LiveOpenAIConfig configures public GPT-Live or legacy Realtime, independently of ChatGPT OAuth.
@@ -865,10 +868,11 @@ type LiveOpenAIConfig struct {
 // LiveGeminiConfig configures Gemini Live. The API key remains server-side;
 // browsers exchange raw PCM only with term-llm's authenticated WebSocket.
 type LiveGeminiConfig struct {
-	APIKey  string `mapstructure:"api_key"`
-	Model   string `mapstructure:"model"`
-	Voice   string `mapstructure:"voice"`
-	BaseURL string `mapstructure:"base_url"`
+	Headers map[string]string `mapstructure:"headers"`
+	APIKey  string            `mapstructure:"api_key"`
+	Model   string            `mapstructure:"model"`
+	Voice   string            `mapstructure:"voice"`
+	BaseURL string            `mapstructure:"base_url"`
 }
 
 // ResolvedVoice returns the configured Gemini voice or the documented default.
@@ -1658,6 +1662,7 @@ func needsLazyResolve(value string) bool {
 // resolveProviderCredentials resolves credentials for a provider based on its type.
 // Expensive operations (op://, file://, srv://, $()) are deferred - call ResolveForInference() before use.
 func resolveProviderCredentials(name string, cfg *ProviderConfig) error {
+	cfg.headerProviderType = InferProviderType(name, cfg.Type)
 	if cfg.ProxyBinding != "" {
 		return cfg.resolveProxyCredentials(name)
 	}
@@ -1666,7 +1671,7 @@ func resolveProviderCredentials(name string, cfg *ProviderConfig) error {
 		return nil
 	}
 
-	providerType := InferProviderType(name, cfg.Type)
+	providerType := cfg.headerProviderType
 
 	// Check if URL fields need lazy resolution
 	if needsLazyResolve(cfg.BaseURL) {
@@ -1693,7 +1698,6 @@ func resolveProviderCredentials(name string, cfg *ProviderConfig) error {
 	cfg.AppURL = expandEnv(cfg.AppURL)
 	cfg.AppTitle = expandEnv(cfg.AppTitle)
 	resolveProviderEnv(cfg)
-	resolveProviderHeaders(cfg)
 
 	// Check if api_key uses magic syntax (op://, file://, $(), etc.)
 	// If so, defer resolution until inference time
@@ -1732,6 +1736,8 @@ func resolveProviderCredentials(name string, cfg *ProviderConfig) error {
 		}
 		cfg.Region = expandEnv(cfg.Region)
 
+	case ProviderTypeOllama:
+		cfg.ResolvedAPIKey = strings.TrimSpace(expandEnv(cfg.APIKey))
 	case ProviderTypeOpenAICompat, ProviderTypeVLLM:
 		cfg.ResolvedAPIKey = expandEnv(cfg.APIKey)
 		if cfg.ResolvedAPIKey == "" {
@@ -1758,21 +1764,14 @@ func resolveProviderEnv(cfg *ProviderConfig) {
 	}
 }
 
-func resolveProviderHeaders(cfg *ProviderConfig) {
-	for k, v := range cfg.Headers {
-		if needsLazyResolve(v) {
-			cfg.needsLazyResolution = true
-			continue
-		}
-		cfg.Headers[k] = expandEnv(v)
-	}
-}
-
 // ResolveForInference performs lazy resolution of expensive config values (op://, file://, srv://, $()).
 // Call this before creating a provider for inference.
 func (cfg *ProviderConfig) ResolveForInference() error {
-	if cfg.ProxyBinding != "" || !cfg.needsLazyResolution {
+	if cfg.ProxyBinding != "" {
 		return cfg.inferenceReadyError()
+	}
+	if !cfg.needsLazyResolution {
+		return cfg.resolveInferenceHeaders()
 	}
 
 	var err error
@@ -1834,18 +1833,56 @@ func (cfg *ProviderConfig) ResolveForInference() error {
 			cfg.Env[k] = resolved
 		}
 	}
-	for k, v := range cfg.Headers {
-		if needsLazyResolve(v) {
-			resolved, err := ResolveValue(v)
-			if err != nil {
-				return fmt.Errorf("headers.%s: %w", k, err)
-			}
-			cfg.Headers[k] = resolved
-		}
+	if err := cfg.resolveInferenceHeaders(); err != nil {
+		return err
 	}
 
 	cfg.needsLazyResolution = false
 	return nil
+}
+
+// HeadersResolved reports whether Headers contains wire values, not secret
+// references. Consumers can normalize these values without evaluating them again.
+func (cfg ProviderConfig) HeadersResolved() bool { return cfg.headersResolved }
+
+// resolveInferenceHeaders replaces only this config snapshot's header map.
+func (cfg *ProviderConfig) resolveInferenceHeaders() error {
+	if cfg.headersResolved || len(cfg.Headers) == 0 {
+		return nil
+	}
+	if cfg.headerRootsDelegated() {
+		cfg.Headers, cfg.headersResolved = nil, true
+		return nil
+	}
+	kind := cfg.Type
+	if kind == "" {
+		kind = cfg.headerProviderType
+	}
+	headers, err := ResolveHeaderValues(cfg.Headers, providerspec.ManagedHeaders(kind)...)
+	if err != nil {
+		return err
+	}
+	cfg.Headers = headers
+	cfg.headersResolved = true
+	return nil
+}
+
+func (cfg ProviderConfig) headerRootsDelegated() bool {
+	chat := cfg.ResolvedURL
+	if chat == "" {
+		chat = cfg.URL
+	}
+	found := false
+	for _, root := range []string{cfg.BaseURL, chat} {
+		if root == "" {
+			continue
+		}
+		if _, bound := proxyclient.Lookup(root); !bound {
+			return false
+		}
+		found = true
+	}
+	return found
 }
 
 // DescribeCredentialSource returns a human-readable description of which credential
@@ -2037,8 +2074,7 @@ func IsKnownKey(keyPath string) bool {
 		}
 		return KnownKeys["classify.providers.typesafe."+parts[3]]
 	}
-	if strings.HasPrefix(keyPath, "live.openai.headers.") {
-		// live.openai.headers.<Header-Name> - arbitrary HTTP headers
+	if root, name, ok := strings.Cut(keyPath, ".headers."); ok && name != "" && KnownKeys[root+".headers"] {
 		return true
 	}
 

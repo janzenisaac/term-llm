@@ -795,17 +795,6 @@ func SortModelIDsByPopularity(provider, defaultModel string, ids []string) []str
 	return out
 }
 
-func resolvedProviderAPIKey(cfg *config.Config, provider string) string {
-	if cfg == nil {
-		return ""
-	}
-	_ = cfg.ResolveProviderCredentials(provider)
-	if providerCfg, ok := cfg.Providers[provider]; ok {
-		return providerCfg.ResolvedAPIKey
-	}
-	return ""
-}
-
 // GetProviderNames returns valid provider names from config plus built-in types.
 // If cfg is nil, returns only built-in provider names.
 func GetProviderNames(cfg *config.Config) []string {
@@ -864,7 +853,10 @@ func ConfiguredProviderReasoningEfforts(cfg *config.Config, provider string) []s
 		return levels
 	}
 	if config.InferProviderType(provider, pc.Type) == config.ProviderTypeOllama {
-		return normalizeReasoningEfforts(ollama.CachedOllamaReasoningEfforts(pc.BaseURL, pc.Model))
+		if resolved, err := ResolveModelDiscoveryConfig(provider, pc); err == nil {
+			return normalizeReasoningEfforts(ollama.CachedOllamaReasoningEfforts(resolved.BaseURL, pc.Model, OllamaDiscoveryOptions(resolved)))
+		}
+		return nil
 	}
 	switch strings.ToLower(strings.TrimSpace(pc.Reasoning)) {
 	case "enabled", "enable", "on", "true", "yes":
@@ -969,8 +961,10 @@ func completeProviderModels(provider, modelPrefix string, isImage bool, cfg *con
 	providerCfg := providerConfigForCompletion(provider, isImage, cfg)
 	// Prime OpenCode Go's credential-scoped catalog once so candidate lookup,
 	// configured model lists, and effort expansion share its metadata.
-	if !isImage && config.InferProviderType(provider, providerCfg.Type) == config.ProviderTypeOpenCodeGo {
-		rp.PrimeOpenCodeGoCatalogScope(resolvedProviderAPIKey(cfg, provider), providerCfg.BaseURL)
+	if !isImage && config.InferProviderType(provider, providerCfg.Type) == config.ProviderTypeOpenCodeGo && !UsesEndpointModelCatalog(provider, providerCfg) {
+		if resolved, err := ResolveModelDiscoveryConfig(provider, providerCfg); err == nil {
+			rp.PrimeOpenCodeGoCatalogScope(resolved.ResolvedAPIKey, resolved.BaseURL)
+		}
 	}
 	models, configured := configuredCompletionModels(cfg, provider, isImage, providerCfg)
 	if !configured {
@@ -1039,28 +1033,26 @@ func completionModelCandidates(provider string, isImage bool, providerCfg config
 		case UsesEndpointModelCatalog(provider, providerCfg):
 			// The endpoint defines the catalog: never offer the curated
 			// models of the provider's type, which belong to another API.
-			resolvedCfg := providerCfg
-			if apiKey := resolvedProviderAPIKey(cfg, provider); apiKey != "" {
-				resolvedCfg.ResolvedAPIKey = apiKey
-			}
-			models := GetCachedEndpointModels(resolvedCfg)
+			models := delegatedModelIDs(CachedEndpointModelInfos(provider, providerCfg), "")
 			if providerCfg.Model != "" && !slices.Contains(models, providerCfg.Model) {
 				models = append([]string{providerCfg.Model}, models...)
 			}
 			return models, true
-		case providerType == "openrouter" || provider == "openrouter":
-			apiKey := resolvedProviderAPIKey(cfg, provider)
-			if cachedModels := opencompat.GetCachedOpenRouterModels(apiKey); len(cachedModels) > 0 {
-				return cachedModels, true
+		case hasPrivateOAuthCatalog(provider, providerCfg):
+			if models := delegatedModelIDs(cachedOAuthDiscoveryInfos(provider, providerCfg), providerCfg.Model); len(models) > 0 {
+				return models, true
 			}
-			return getModelIDs("openrouter"), true
-		case providerType == "venice":
-			apiKey := resolvedProviderAPIKey(cfg, provider)
-			models := opencompat.GetCachedVeniceModels(apiKey)
-			if len(models) == 0 && providerCfg.Model != "" {
-				models = []string{providerCfg.Model}
+			return defaultCompletionModelCandidates(provider, providerType, providerCfg.Model, curatedProviderModelIDs)
+		case UsesScopedEndpointCatalog(provider, providerCfg):
+			// Public-host authenticated catalogs are still private live data.
+			// Their curated suggestions do not depend on the last account used.
+			if models := delegatedModelIDs(CachedEndpointModelInfos(provider, providerCfg), ""); len(models) > 0 {
+				if providerCfg.Model != "" && !slices.Contains(models, providerCfg.Model) {
+					models = append([]string{providerCfg.Model}, models...)
+				}
+				return models, true
 			}
-			return models, true
+			return defaultCompletionModelCandidates(provider, providerType, providerCfg.Model, curatedProviderModelIDs)
 		case providerType == "zen":
 			models := rp.GetCachedZenModels()
 			if len(models) > 0 {
@@ -1073,15 +1065,13 @@ func completionModelCandidates(provider string, isImage bool, providerCfg config
 			}
 			return models, true
 		case providerType == "opencode-go":
-			apiKey := resolvedProviderAPIKey(cfg, provider)
-			models := rp.GetCachedOpenCodeGoModelsForScope(apiKey, providerCfg.BaseURL)
+			models := delegatedModelIDs(cachedOpenCodeGoDiscoveryInfos(provider, providerCfg), "")
 			if len(models) == 0 && providerCfg.Model != "" {
 				models = []string{providerCfg.Model}
 			}
 			return models, true
 		case providerType == "ollama":
-			models := ollama.GetCachedOllamaModels(providerCfg.BaseURL)
-			models = ollama.ExpandCachedOllamaReasoningVariants(providerCfg.BaseURL, models)
+			models := delegatedModelIDs(cachedOllamaDiscoveryInfos(provider, providerCfg), "")
 			if len(models) == 0 && providerCfg.Model != "" {
 				models = []string{providerCfg.Model}
 			}

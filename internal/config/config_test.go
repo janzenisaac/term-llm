@@ -1976,8 +1976,8 @@ func TestValidateProviderCompatibility_HeadersOnlyForSupportedProviders(t *testi
 		}
 	}
 	for name, cfg := range map[string]*ProviderConfig{
-		"chatgpt":     {Headers: headers},
-		"opencode-go": {Headers: headers},
+		"claude-bin": {Headers: headers},
+		"agy-bin":    {Headers: headers},
 	} {
 		if err := ValidateProviderCompatibility(name, cfg); err == nil || !strings.Contains(err.Error(), "headers is only supported") {
 			t.Errorf("%s: error = %v, want unsupported headers", name, err)

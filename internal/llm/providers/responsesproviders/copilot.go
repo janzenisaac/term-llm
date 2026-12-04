@@ -52,6 +52,8 @@ var copilotHTTPClient = newStreamingHTTPClient()
 
 // CopilotProvider implements Provider using GitHub Copilot's OpenAI-compatible API.
 type CopilotProvider struct {
+	configuredHeaders  map[string]string
+	privateCatalog     *copilotPrivateCatalog
 	creds              *credentials.CopilotCredentials
 	model              string
 	effort             string // reasoning effort: "low", "medium", "high", "xhigh", or ""
@@ -227,6 +229,9 @@ func (p *CopilotProvider) Stream(ctx context.Context, req Request) (Stream, erro
 	if err := p.ensureValidSession(ctx); err != nil {
 		return nil, fmt.Errorf("failed to initialize Copilot session: %w", err)
 	}
+	if err := p.validateInferenceHeaderScope(); err != nil {
+		return nil, err
+	}
 
 	model := chooseModel(req.Model, p.model)
 
@@ -294,6 +299,7 @@ func (p *CopilotProvider) streamChatCompletions(ctx context.Context, req Request
 
 	// Capture values needed by the goroutine
 	apiURL := p.apiBaseURL + "/chat/completions"
+	client := directEndpointClient(copilotHTTPClient, apiURL, true, p.inferenceConfiguredHeaders())
 	sessionToken := p.sessionToken
 	debugRaw := req.DebugRaw
 
@@ -310,7 +316,7 @@ func (p *CopilotProvider) streamChatCompletions(ctx context.Context, req Request
 		httpReq.Header.Set("Copilot-Vision-Request", "true")
 		httpReq.Header.Set("Accept", "text/event-stream")
 
-		resp, err := proxyclient.Do(copilotHTTPClient, httpReq)
+		resp, err := proxyclient.Do(client, httpReq)
 		if err != nil {
 			return fmt.Errorf("Copilot API request failed: %w", err)
 		}
@@ -432,9 +438,10 @@ func (p *CopilotProvider) streamChatCompletions(ctx context.Context, req Request
 // streamResponses streams using the Responses API for GPT-5+, codex, and reasoning models
 func (p *CopilotProvider) streamResponses(ctx context.Context, req Request, model string) (Stream, error) {
 	// Reuse client across requests (but server state is disabled for Copilot)
-	if p.responsesClient == nil {
+	endpoint := p.apiBaseURL + "/responses"
+	if p.responsesClient == nil || p.responsesClient.BaseURL != endpoint {
 		p.responsesClient = &ResponsesClient{
-			BaseURL:       p.apiBaseURL + "/responses",
+			BaseURL:       endpoint,
 			GetAuthHeader: func() string { return "Bearer " + p.sessionToken },
 			ExtraHeaders: map[string]string{
 				"User-Agent":             copilotUserAgent,
@@ -447,22 +454,19 @@ func (p *CopilotProvider) streamResponses(ctx context.Context, req Request, mode
 			},
 			HTTPClient:         copilotHTTPClient,
 			DisableServerState: true, // Copilot doesn't support previous_response_id
-			OnAuthRetry: func(retryCtx context.Context) error {
-				// Try silent session token refresh using the current request context
-				if err := p.refreshSession(retryCtx); err == nil {
-					return nil
-				}
-				// Clear stale credentials so next run triggers interactive auth
-				if clearErr := credentials.ClearCopilotCredentials(); clearErr != nil {
-					return fmt.Errorf("Copilot session expired and failed to clear credentials: %w", clearErr)
-				}
-				return fmt.Errorf("Copilot session expired — please re-run your command to re-authenticate")
-			},
+
+		}
+		if err := p.responsesClient.SetConfiguredHeaders(p.inferenceConfiguredHeaders()); err != nil {
+			p.responsesClient = nil
+			return nil, err
 		}
 	}
 
-	// Update auth header in case session token was refreshed
+	// Rebind closures to the current provider (including helper clones).
 	p.responsesClient.GetAuthHeader = func() string { return "Bearer " + p.sessionToken }
+	p.responsesClient.OnAuthRetry = func(retryCtx context.Context) error {
+		return p.refreshResponsesSession(retryCtx, endpoint)
+	}
 
 	responsesReq := ResponsesRequest{
 		Model:            model,
@@ -615,14 +619,14 @@ func (p *CopilotProvider) ListModels(ctx context.Context) ([]ModelInfo, error) {
 	if _, bound := proxyclient.Lookup(endpoint); bound {
 		return nil, errCopilotCatalogBinding
 	}
-	models, err := fetchCopilotModels(ctx, endpoint, p.sessionToken)
-	if err == nil && p.overrideBaseURL == "" {
-		RefreshCopilotCacheSync(models)
+	if err := p.validateInferenceHeaderScope(); err != nil {
+		return nil, err
 	}
-	return models, err
+	models, err := fetchCopilotModels(ctx, endpoint, p.sessionToken, p.inferenceConfiguredHeaders())
+	return p.rememberCatalog(models, err)
 }
 
-func fetchCopilotModels(ctx context.Context, endpoint, token string) ([]ModelInfo, error) {
+func fetchCopilotModels(ctx context.Context, endpoint, token string, extras map[string]string) ([]ModelInfo, error) {
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
@@ -632,7 +636,7 @@ func fetchCopilotModels(ctx context.Context, endpoint, token string) ([]ModelInf
 	setCopilotAPIHeaders(httpReq, token)
 	httpReq.Header.Set("Accept", "application/json")
 
-	resp, err := proxyclient.Do(copilotHTTPClient, httpReq)
+	resp, err := proxyclient.Do(directEndpointClient(copilotHTTPClient, endpoint, true, extras), httpReq)
 	if err != nil {
 		return nil, fmt.Errorf("Copilot models request failed: %w", err)
 	}
@@ -729,6 +733,31 @@ func (p *CopilotProvider) refreshSession(ctx context.Context) error {
 	// ExpiresAt is a Unix timestamp
 	p.sessionTokenExpiry = time.Unix(int64(tokenResp.ExpiresAt), 0)
 	return nil
+}
+
+func (p *CopilotProvider) validateInferenceHeaderScope() error {
+	if len(p.configuredHeaders) != 0 && !p.trustedInferenceRoot() {
+		return fmt.Errorf("Copilot selected an API root that is not trusted for configured headers; set providers.<name>.base_url explicitly to the intended inference API root")
+	}
+	return nil
+}
+
+// refreshResponsesSession cannot replay a request when a refreshed token is
+// for a different API root. The next Stream will construct a scoped client for it.
+func (p *CopilotProvider) refreshResponsesSession(ctx context.Context, endpoint string) error {
+	if err := p.refreshSession(ctx); err == nil {
+		if err := p.validateInferenceHeaderScope(); err != nil {
+			return err
+		}
+		if p.apiBaseURL+"/responses" != endpoint {
+			return fmt.Errorf("Copilot API endpoint changed during session refresh; retry the request")
+		}
+		return nil
+	}
+	if clearErr := credentials.ClearCopilotCredentials(); clearErr != nil {
+		return fmt.Errorf("Copilot session expired and failed to clear credentials: %w", clearErr)
+	}
+	return fmt.Errorf("Copilot session expired — please re-run your command to re-authenticate")
 }
 
 // setCopilotAPIHeaders sets the standard headers required for Copilot API requests.
