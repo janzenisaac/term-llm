@@ -148,6 +148,11 @@ Without JavaScript, the opening image and links to all six originals remain.
 `npm test` covers these behaviors, native touch input, theme assets, image-size
 budgets, enlargement, and compact MacBook/mobile viewports.
 
+The iPhone and iPad feature uses a demo screenshot from the
+[term-llm App Store listing](https://apps.apple.com/app/term-llm/id6816673106)
+and Apple’s [official App Store badge](https://developer.apple.com/app-store/marketing/guidelines/).
+Both are served locally.
+
 Regenerate the 1200×630 social image independently:
 
 ```bash
