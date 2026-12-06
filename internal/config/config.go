@@ -1150,7 +1150,7 @@ func providerModelConfigFromMap(m map[string]any) ProviderModelConfig {
 }
 
 // ModelConfigForProviderModel returns the configured metadata entry for a model,
-// matching either its upstream id, alias/display name, or configured reasoning-effort variants.
+// matching exact upstream IDs or aliases before trying declared reasoning-effort variants.
 func ModelConfigForProviderModel(cfg *Config, providerName, modelName string) (ProviderModelConfig, bool) {
 	if cfg == nil {
 		return ProviderModelConfig{}, false
@@ -1168,7 +1168,12 @@ func ModelConfigForProviderModel(cfg *Config, providerName, modelName string) (P
 		return ProviderModelConfig{}, false
 	}
 	for _, entry := range pc.ModelConfigs {
-		if providerModelConfigMatches(entry, modelName) {
+		if providerModelConfigMatchesExact(entry, modelName) {
+			return entry, true
+		}
+	}
+	for _, entry := range pc.ModelConfigs {
+		if providerModelConfigMatchedEffort(entry, modelName) != "" {
 			return entry, true
 		}
 	}
@@ -1229,36 +1234,15 @@ func VisionViaForProviderModel(cfg *Config, providerName, modelName string) stri
 	return strings.TrimSpace(pc.VisionVia)
 }
 
-func providerModelConfigMatches(entry ProviderModelConfig, modelName string) bool {
-	modelName = strings.TrimSpace(modelName)
-	if modelName == "" {
-		return false
-	}
-	candidates := []string{entry.ID, entry.Alias, entry.DisplayName()}
-	for _, candidate := range candidates {
-		candidate = strings.TrimSpace(candidate)
-		if candidate == "" {
-			continue
-		}
-		if candidate == modelName {
-			return true
-		}
-		for _, effort := range entry.ReasoningEfforts {
-			effort = strings.TrimSpace(effort)
-			if effort != "" && candidate+"-"+effort == modelName {
-				return true
-			}
-		}
-	}
-	return false
+func providerModelConfigMatchesExact(entry ProviderModelConfig, modelName string) bool {
+	return modelName == strings.TrimSpace(entry.ID) || modelName == strings.TrimSpace(entry.Alias)
 }
 
 func providerModelConfigMatchedEffort(entry ProviderModelConfig, modelName string) string {
-	modelName = strings.TrimSpace(modelName)
-	if modelName == "" {
+	if modelName == "" || providerModelConfigMatchesExact(entry, modelName) {
 		return ""
 	}
-	candidates := []string{entry.ID, entry.Alias, entry.DisplayName()}
+	candidates := []string{entry.ID, entry.Alias}
 	for _, candidate := range candidates {
 		candidate = strings.TrimSpace(candidate)
 		if candidate == "" {
