@@ -138,7 +138,17 @@ func TestSetOutputToolEnforcesSchemaBeforeCapture(t *testing.T) {
 
 func TestSetOutputToolRejectsUnresolvableSchema(t *testing.T) {
 	tool := NewSetOutputTool("submit", "", "", map[string]any{"type": "object", "$ref": "https://example.invalid/schema"})
-	if _, err := tool.Execute(context.Background(), json.RawMessage(`{}`)); err == nil || tool.Captured() {
-		t.Fatal("unresolved schema accepted output")
+	_, err := tool.Execute(context.Background(), json.RawMessage(`{}`))
+	if err == nil || !strings.Contains(err.Error(), "schema is unusable") || tool.Captured() {
+		t.Fatalf("unresolved schema accepted output or hid the cause: %v", err)
+	}
+}
+
+func TestSetOutputToolLegacyParameterRequiresString(t *testing.T) {
+	for _, args := range []string{`{}`, `{"message":42}`, `{"content":"wrong key"}`} {
+		tool := NewSetOutputTool("set_commit_message", "message", "", nil)
+		if _, err := tool.Execute(context.Background(), json.RawMessage(args)); err == nil || tool.Captured() {
+			t.Fatalf("%s: reported success without capturing (err=%v)", args, err)
+		}
 	}
 }

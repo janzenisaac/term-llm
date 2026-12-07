@@ -68,3 +68,14 @@ func (f finishStatus) settleReplay(send corestream.Sender, sendDone func() error
 	}
 	return false, nil
 }
+
+// rejectedFinishFollowup prompts an inline-loop provider after its finishing
+// call was rejected. Those CLIs resume their own session and receive only new
+// user content; without a prompt the follow-up turn would replay this turn's
+// assistant and tool traffic as text.
+func rejectedFinishFollowup(messages []core.Message, inlineToolLoop bool, finish finishStatus) []core.Message {
+	if !inlineToolLoop || finish != finishRejected {
+		return messages
+	}
+	return append(messages, core.UserText(rejectedFinishContinuationPrompt))
+}

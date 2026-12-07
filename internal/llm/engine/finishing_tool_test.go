@@ -129,14 +129,26 @@ func TestEngineFailedFinishingTool(t *testing.T) {
 			if len(ends) != 2 || ends[1].ToolCallID != "corrected" || !ends[1].ToolSuccess || ends[1].ToolOutput != "accepted" {
 				t.Fatalf("expected successful corrected answer, got %+v", ends)
 			}
-			for _, msg := range provider.calls[1].Messages {
+			correction := provider.calls[1].Messages
+			var sawRejection, sawPrompt bool
+			for _, msg := range correction {
+				sawPrompt = sawPrompt || core.MessageText(msg) == rejectedFinishContinuationPrompt
 				for _, part := range msg.Parts {
 					if r := part.ToolResult; r != nil && r.ID == "invalid" && r.IsError && strings.Contains(r.Content, invalidFinishReason) {
-						return
+						sawRejection = true
 					}
 				}
 			}
-			t.Fatal("correction request did not include the validation error from the failed call")
+			if !sawRejection {
+				t.Fatal("correction request did not include the validation error from the failed call")
+			}
+			// Only inline-loop providers need a fresh user prompt to resume.
+			if sawPrompt != tc.inline {
+				t.Fatalf("continuation prompt present=%v, want %v", sawPrompt, tc.inline)
+			}
+			if tc.inline && core.MessageText(correction[len(correction)-1]) != rejectedFinishContinuationPrompt {
+				t.Fatal("continuation prompt is not the newest message")
+			}
 		})
 	}
 }

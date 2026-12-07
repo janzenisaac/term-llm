@@ -263,6 +263,7 @@ func (e *Engine) completeSyncTurn(c *engineTurnCompletion) (bool, error) {
 			e.markSteeringRunNonConsuming()
 			return true, turnsExhausted(send, maxTurns)
 		}
+		req.Messages = rejectedFinishFollowup(req.Messages, c.inlineToolLoop, finish)
 
 		// Check for user steering (MCP sync path)
 		if steering := e.drainSteeringForNextTurn(attempt < maxTurns-2); len(steering) > 0 {

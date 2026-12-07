@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/term-llm/term-llm/internal/llm/core"
 	toolschema "github.com/term-llm/term-llm/internal/llm/schema"
@@ -17,14 +18,15 @@ type SetOutputTool struct {
 	paramName   string // Legacy string parameter name; empty for a typed object
 	description string // Tool description
 	schema      map[string]interface{}
-	validator   *toolschema.OutputValidator // nil for legacy string or an unusable typed schema
+	validator   *toolschema.OutputValidator // nil for legacy string output
 	value       string                      // Captured value
 	captured    bool                        // Whether output was captured
 }
 
 // NewSetOutputTool creates an output tool. A nil schema uses the legacy
 // single-string parameter; a non-nil schema captures the complete argument
-// object as JSON.
+// object as JSON once it validates. Agent validation rejects an unusable
+// schema before any model call; such a tool would reject every call.
 func NewSetOutputTool(name, paramName, description string, schema map[string]interface{}) *SetOutputTool {
 	var validator *toolschema.OutputValidator
 	if schema == nil {
@@ -44,7 +46,7 @@ func NewSetOutputTool(name, paramName, description string, schema map[string]int
 		}
 	} else {
 		paramName = ""
-		validator = toolschema.NewOutputValidator(schema)
+		validator, _ = toolschema.NewOutputValidator(schema)
 	}
 
 	return &SetOutputTool{
@@ -79,10 +81,11 @@ func (t *SetOutputTool) Execute(ctx context.Context, args json.RawMessage) (core
 	if err := json.Unmarshal(args, &params); err != nil {
 		return core.ToolOutput{}, err
 	}
-	if v, ok := params[t.paramName].(string); ok {
-		t.value = v
-		t.captured = true
+	v, ok := params[t.paramName].(string)
+	if !ok { // success would end the run with nothing captured
+		return core.ToolOutput{}, fmt.Errorf("%q is required and must be a string", t.paramName)
 	}
+	t.value, t.captured = v, true
 	return core.TextOutput("Output captured."), nil
 }
 
