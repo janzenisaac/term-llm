@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/term-llm/term-llm/internal/cache"
 	"github.com/term-llm/term-llm/internal/credentials"
 	"github.com/term-llm/term-llm/internal/providerhttp"
 	"github.com/term-llm/term-llm/internal/providerspec"
@@ -90,12 +91,13 @@ type copilotPrivateCatalog struct {
 	models []ModelInfo
 }
 
-func (p *CopilotProvider) rememberCatalog(models []ModelInfo, err error) ([]ModelInfo, error) {
+func (p *CopilotProvider) rememberCatalog(catalog []copilotCatalogModel, err error) ([]ModelInfo, error) {
+	models := copilotCatalogInfos(catalog)
 	// Native headerless discovery may use any API root selected by the session.
 	// ListModels has already excluded delegated routes.
 	if p.overrideBaseURL == "" && len(p.configuredHeaders) == 0 {
-		if err == nil {
-			RefreshCopilotCacheSync(models)
+		if err == nil && len(catalog) != 0 {
+			_ = cache.WriteModelInfoCache(copilotModelCacheKey, copilotCatalogToCache(catalog))
 		}
 		return models, err
 	}

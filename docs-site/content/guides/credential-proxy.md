@@ -136,6 +136,41 @@ before the proxy began retaining its identity, it cannot verify a reconnect.
 Create a separately named provider for the account and explicitly approve the
 clients that need it. For file-managed routes, have the operator make the change.
 
+## Share a GitHub Copilot subscription
+
+1. Choose **Providers → Add provider → GitHub Copilot**, then **Sign in to
+   GitHub Copilot**.
+2. Open GitHub from the proxy, enter the one-time code and authorize the
+   request. The proxy then checks with GitHub that the account has Copilot
+   access and opens a Copilot session. If the account has no Copilot plan,
+   sign-in stops and nothing is created; an account that can sign up for
+   Copilot Free is told so. Otherwise the proxy stores the login and creates one
+   Copilot route (`/copilot/` by default) on the API host GitHub assigns to the
+   account's plan: individual (Free and Pro), business or enterprise.
+3. The proxy runs a connection test straight away and reports how many models
+   the account can use. Approve the apps or devices that should use Copilot on
+   the provider's **Access** tab. With the proxy URL and client token
+   configured, try `term-llm models --provider copilot`. If the client has a
+   `proxy.providers` allowlist, include `copilot`.
+
+Clients don't need a local `term-llm auth login copilot`. The login is pinned to
+the GitHub user, so **Connection → Reconnect GitHub Copilot** renews only that
+account and keeps client access. To import an existing GitHub token instead,
+use **Advanced → Import credentials or use a saved account**. Accounts imported
+that way can't be reconnected through sign-in.
+
+## Test a provider's connection
+
+Use **Test connection** at the top of a provider's page to confirm that it
+works end to end. The proxy sends a read-only model-list request through the
+provider's main route. It uses the route's real upstream credentials, including
+account refresh, and reports the HTTP status, model count, a few model IDs and
+the latency. Upstream response bodies and credentials are never shown. The test
+follows the route's access policy: if `allow` doesn't permit listing models, the
+proxy says the route can't be tested automatically instead of bypassing the
+policy. The button appears for built-in inference providers with an enabled
+route. Search, media and custom routes don't have an automatic test.
+
 ## Run native Claude Code through the proxy
 
 Claude Code can opt in to proxy-held credentials. The launcher never modifies
@@ -585,7 +620,7 @@ its API key is sent in the request URL rather than an authentication header.
 Under **Providers**, select a provider and choose **Connection → Edit → Advanced**;
 manual credential JSON is still supported for
 `chatgpt`, `grok`, `copilot` and `aws-sigv4`. Use the guided sign-in for new
-ChatGPT and Grok plan routes.
+ChatGPT, Grok and GitHub Copilot plan routes.
 Select the account when creating its route. Credentials are write-only; metadata
 contains state, mode and expiry. Account-managed headers cannot also have static
 substitutions. Origins and API paths are restricted to that integration. Sign-out

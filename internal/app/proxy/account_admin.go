@@ -67,7 +67,7 @@ func (s *Service) accountsAPI(w http.ResponseWriter, r *http.Request, sess sessi
 			return
 		}
 		next := old
-		if old.Kind == "chatgpt" || old.Kind == "grok" {
+		if old.Kind == "chatgpt" || old.Kind == "grok" || old.Kind == "copilot" {
 			next.identityHash = accountIdentityHash(old)
 		}
 		next.credentials = accountCredentials{}

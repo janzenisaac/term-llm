@@ -166,6 +166,16 @@ it('lists one row per provider and shows only the selected provider’s detail',
   expect(getByRole(detail, 'button', { name: 'Edit chatgpt' })).toBeVisible();
 });
 
+it('offers Test connection only for providers the server can test', () => {
+  const state = snapshot();
+  state.providers[0].testable = true;
+  const { root } = fixture(state);
+  const chatgpt = getByRole(root, 'region', { name: 'chatgpt (ChatGPT)' });
+  expect(getByRole(chatgpt, 'button', { name: 'Test connection for chatgpt' })).toBeVisible();
+  const openaiDetail = openProvider(root, openai.name, 'connection');
+  expect(queryByRole(openaiDetail, 'button', { name: /Test connection/ })).toBeNull();
+});
+
 it('renames a provider from Settings without repeating an unchanged label', async () => {
   const state = snapshot();
   state.providers[1].label = 'openai';

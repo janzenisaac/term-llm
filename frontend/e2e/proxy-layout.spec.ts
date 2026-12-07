@@ -2027,8 +2027,17 @@ for (const { id, label, issuer, verificationURL, upstream } of [
     verificationURL: 'https://accounts.x.ai/device',
     upstream: 'https://cli-chat-proxy.grok.com/v1',
   },
+  {
+    id: 'copilot',
+    label: 'GitHub Copilot',
+    issuer: 'GitHub',
+    verificationURL: 'https://github.com/login/device',
+    upstream: 'https://api.githubcopilot.com',
+  },
 ] as const) {
-  test(`${label} sign-in creates a route before approving the provider`, async ({ page }) => {
+  test(`${label} sign-in creates a route before approving the provider`, async ({
+    page,
+  }, testInfo) => {
     const providerRoute = {
       serves: [],
       profile: id,
@@ -2089,6 +2098,7 @@ for (const { id, label, issuer, verificationURL, upstream } of [
       ],
     };
     let approved = false;
+    let tests = 0;
     const approvals: unknown[] = [];
     await page.route('http://proxy.test/_proxy/api/**', async (request) => {
       const url = new URL(request.request().url());
@@ -2117,12 +2127,27 @@ for (const { id, label, issuer, verificationURL, upstream } of [
           id,
           label,
           routes: [id],
+          testable: true,
         });
         state.accounts = [
           { name: `${id}-account`, kind: id, state: 'ready', generation: 1, updated: 1 },
         ];
         state.revision = 2;
         return request.fulfill({ json: { status: 'connected', route: providerRoute.name } });
+      }
+      if (url.pathname === `/_proxy/api/providers/${id}/test` && method === 'POST') {
+        tests += 1;
+        return request.fulfill({
+          json: {
+            ok: true,
+            route: id,
+            status: 200,
+            models: 3,
+            sample: ['model-a', 'model-b', 'model-c'],
+            latency_ms: 120,
+            message: 'Connected — 3 models available',
+          },
+        });
       }
       if (url.pathname.endsWith('/callers') && method === 'PUT') {
         const body = request.request().postDataJSON() as {
@@ -2144,6 +2169,11 @@ for (const { id, label, issuer, verificationURL, upstream } of [
     await expect(providerItem(page, 'legacy')).toHaveAttribute('aria-current', 'true');
     await choosePreset(page, label);
     await expect(page.getByRole('heading', { name: `Set up ${label}`, exact: true })).toBeVisible();
+    // Setup is a focused step: existing providers and their actions are hidden.
+    await expect(providerItem(page, 'legacy')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Add provider', exact: true })).toBeHidden();
+    await expect(page.locator('.provider-onboarding-steps')).toContainText('no separate Save step');
+    await page.screenshot({ path: testInfo.outputPath(`${id}-setup.png`), fullPage: true });
     for (const field of [
       'API key',
       'Credential source',
@@ -2171,6 +2201,13 @@ for (const { id, label, issuer, verificationURL, upstream } of [
     await expect(item.locator('.provider-list-count')).toHaveText('0');
     await expect(code).toHaveCount(0);
     expect(approvals).toEqual([]);
+    // Sign-in confirms the connection itself; the button re-runs the same check.
+    expect(tests).toBe(1);
+    await detail.getByRole('button', { name: `Test connection for ${id}`, exact: true }).click();
+    await expect(detail.locator('.provider-check-result')).toHaveText(
+      '✓ Connected — 3 models available (model-a, model-b, model-c) · 120 ms',
+    );
+    expect(tests).toBe(2);
     const access = detail.locator('.route-access');
     await access.getByLabel('Desktop', { exact: true }).check();
     await access.getByRole('button', { name: 'Approve selected', exact: true }).click();

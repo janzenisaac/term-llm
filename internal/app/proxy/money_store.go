@@ -485,6 +485,12 @@ func (s *Service) finalizeMoney(rec *Record, route Route) {
 	}
 	if rec.Usage != nil {
 		input = pricing.InputFromUsage(input, *rec.Usage)
+		if rec.Outcome == "complete" && rec.Status >= 200 && rec.Status < 300 {
+			if money := pricing.ReportedCopilot(input, rec.Usage.Usage.CopilotNanoAIU, rec.Ended); money != nil {
+				rec.Money = money
+				return
+			}
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()

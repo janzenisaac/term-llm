@@ -316,7 +316,7 @@ func printModelList(providerName string, providerType config.ProviderType, model
 	fmt.Printf("Available models from %s:\n\n", providerName)
 
 	// Only these providers return or have known pricing info
-	providerHasPricing := providerType == config.ProviderTypeOpenRouter || providerType == config.ProviderTypeZen || providerType == config.ProviderTypeNearAI || providerType == config.ProviderTypeSambaNova || providerType == providerspec.TypeObscurify
+	providerHasPricing := providerType == config.ProviderTypeOpenRouter || providerType == config.ProviderTypeCopilot || providerType == config.ProviderTypeZen || providerType == config.ProviderTypeNearAI || providerType == config.ProviderTypeSambaNova || providerType == providerspec.TypeObscurify
 
 	for _, m := range models {
 		printModelRow(providerType, m, providerHasPricing)
@@ -339,7 +339,11 @@ func printModelRow(providerType config.ProviderType, m core.ModelInfo, providerH
 	if providerType == config.ProviderTypeChatGPT {
 		fmt.Print(" " + chatGPTContextSummary(m))
 	} else if ctxStr := llm.FormatTokenCount(m.InputLimit); ctxStr != "" {
-		fmt.Printf(" [%s input]", ctxStr)
+		if out := llm.FormatTokenCount(m.OutputLimit); out != "" {
+			fmt.Printf(" [%s input, %s output]", ctxStr, out)
+		} else {
+			fmt.Printf(" [%s input]", ctxStr)
+		}
 	}
 	if len(m.ReasoningEfforts) > 0 {
 		fmt.Printf(" (effort: %s)", strings.Join(m.ReasoningEfforts, ", "))

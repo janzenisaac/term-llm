@@ -225,7 +225,7 @@ func TestCopilotNativeAndCustomCatalogs(t *testing.T) {
 func TestCopilotPrivateCatalogDoesNotHideCancellationOrAuthFailures(t *testing.T) {
 	p := NewCopilotProviderWithCreds(&credentials.CopilotCredentials{AccessToken: "test"}, "")
 	p.SetBaseURL("https://custom-copilot.example.test/v1")
-	if _, err := p.rememberCatalog([]ModelInfo{{ID: "fixture"}}, nil); err != nil {
+	if _, err := p.rememberCatalog([]copilotCatalogModel{{ModelInfo: ModelInfo{ID: "fixture"}}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, failure := range []error{

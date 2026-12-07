@@ -82,7 +82,7 @@ export interface ProxyPresetRule {
   auth: ProxyAuth;
   allow?: string[];
 }
-export type ProxyDeviceProvider = 'chatgpt' | 'grok';
+export type ProxyDeviceProvider = 'chatgpt' | 'grok' | 'copilot';
 export interface ProxyDeviceSignIn {
   id: string;
   verification_url: string;
@@ -247,6 +247,19 @@ export interface ProxyProvider {
   routes: string[];
   config?: ProxyProviderClientConfig;
   config_yaml?: string;
+  /** The provider has an enabled route that "Test connection" can check. */
+  testable?: boolean;
+}
+
+/** Summary of a read-only model-list request sent with the provider's real credentials. */
+export interface ProxyProviderCheck {
+  ok: boolean;
+  route?: string;
+  status?: number;
+  models?: number;
+  sample?: string[];
+  latency_ms?: number;
+  message: string;
 }
 
 export interface ProxyState {
@@ -810,6 +823,9 @@ export class ProxyClient {
     label: string,
   ): Promise<{ revision: number }> {
     return this.request(`providers/${encodeURIComponent(name)}`, 'PUT', { revision, label });
+  }
+  testProvider(name: string): Promise<ProxyProviderCheck> {
+    return this.request(`providers/${encodeURIComponent(name)}/test`, 'POST', {});
   }
   deleteProvider(revision: number, name: string): Promise<{ revision: number }> {
     return this.request(`providers/${encodeURIComponent(name)}`, 'DELETE', { revision });

@@ -201,9 +201,10 @@ func (s *Service) pollDeviceSetup(ctx context.Context, id string, a *deviceSetup
 	defer d.workers.Done()
 	defer a.cancel()
 	creds, err := poll(ctx)
-	message := deviceflow.Label(a.target.kind) + " sign-in did not complete; start again"
+	message := deviceflow.Failure(a.target.kind, err)
+	deviceflow.LogFailure(a.target.kind, err)
 	if err == nil {
-		message = s.completeDeviceSetup(ctx, id, a, accountCredentials{AccessToken: creds.AccessToken, RefreshToken: creds.RefreshToken, AccountID: creds.AccountID, ExpiresAt: creds.ExpiresAt})
+		message = s.completeDeviceSetup(ctx, id, a, accountCredentials{AccessToken: creds.AccessToken, RefreshToken: creds.RefreshToken, GitHubToken: creds.GitHubToken, AccountID: creds.AccountID, ExpiresAt: creds.ExpiresAt}, creds.Endpoint)
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()

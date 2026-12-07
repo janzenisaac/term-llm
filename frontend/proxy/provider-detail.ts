@@ -23,6 +23,7 @@ import {
 import { approvalCounts, providerDot } from './provider-list';
 import { providerRouteAction } from './provider-onboarding';
 import { providerAccess } from './provider-access';
+import { providerCheck } from './provider-check';
 import { providerConfigSection } from './provider-config';
 import { providerTabs, type ProviderTab } from './provider-tabs';
 import { routeForm } from './route-form';
@@ -165,6 +166,8 @@ export function providerDetail(group: ProviderGroup, deps: ProviderDetailDeps): 
     prefixes.append(code);
   }
   meta.append(prefixes);
+  // Read-only: it never changes configuration, so file-managed proxies get it too.
+  const check = group.testable ? providerCheck(group.id, api, componentContext()) : undefined;
 
   // ------------------------------------------------------------- access
   const access = el('div', providerAccess(group, state, api, componentContext()));
@@ -408,6 +411,7 @@ export function providerDetail(group: ProviderGroup, deps: ProviderDetailDeps): 
   if (!readonly) tabs.push({ id: 'settings', label: 'Settings', panel: settingsPanel() });
 
   const head = el('div', title, meta);
+  if (check) head.append(check);
   head.className = 'provider-detail-head';
   const view = el(
     'section',

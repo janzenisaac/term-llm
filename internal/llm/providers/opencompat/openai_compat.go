@@ -257,6 +257,13 @@ type oaiUsage struct {
 	CompletionTokensDetails struct {
 		ReasoningTokens int `json:"reasoning_tokens"`
 	} `json:"completion_tokens_details"`
+	// Some gateways, including GitHub Copilot, report reasoning at the top level.
+	TopLevelReasoningTokens int `json:"reasoning_tokens"`
+}
+
+// ReasoningTokenCount prefers the standard completion detail.
+func (u oaiUsage) ReasoningTokenCount() int {
+	return max(u.CompletionTokensDetails.ReasoningTokens, u.TopLevelReasoningTokens)
 }
 
 type oaiAPIError struct {
@@ -758,7 +765,7 @@ func (p *OpenAICompatProvider) Stream(ctx context.Context, req Request) (Stream,
 					CachedInputTokens:      cached,
 					ProviderRawInputTokens: chatResp.Usage.PromptTokens,
 					ProviderTotalTokens:    chatResp.Usage.TotalTokens,
-					ReasoningTokens:        chatResp.Usage.CompletionTokensDetails.ReasoningTokens,
+					ReasoningTokens:        chatResp.Usage.ReasoningTokenCount(),
 				}
 			}
 

@@ -172,12 +172,19 @@ func TestCopilotRechecksInferenceHeadersAfterSessionRootChange(t *testing.T) {
 		switch req.URL.String() {
 		case copilotDefaultAPIURL + "/responses":
 			initial++
+			if req.Header.Get("X-Github-Api-Version") != "2026-08-01" {
+				t.Error("Copilot API request used the wrong API version")
+			}
 			if req.Header.Get("X-Gateway") != "private" || req.Header.Get("Authorization") != "Bearer old-token" {
 				t.Error("initial request lost extras or reused refreshed auth")
 			}
 			return response(http.StatusUnauthorized, "application/json", `{}`), nil
 		case copilotTokenURL:
 			exchange++
+			// api.github.com rejects the Copilot API host's versions.
+			if req.Header.Get("X-Github-Api-Version") != "2025-04-01" {
+				t.Error("session exchange used the wrong API version")
+			}
 			if req.Header.Get("X-Gateway") != "" {
 				t.Error("OAuth exchange received private extras")
 			}

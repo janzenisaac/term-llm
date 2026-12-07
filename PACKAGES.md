@@ -40,7 +40,9 @@ One line per root-module package, generated from package doc comments by `make d
 - `internal/app/proxy/moneytimeline` — builds local-calendar proxy charts from frozen money evidence and UTC rollups.
 - `internal/app/proxy/nativeusage` — represents upstream subscription quotas as independent, provider-defined windows.
 - `internal/app/proxy/nativeusage/poll` — maintains a bounded, in-memory cache of native subscription usage.
+- `internal/app/proxy/pathpolicy` — validates escaped request paths and matches route allow rules.
 - `internal/app/proxy/pricing` — calculates frozen money snapshots from usage and rate cards.
+- `internal/app/proxy/providercheck` — tests a proxy route end to end with a read-only model-list request.
 - `internal/app/proxy/requesthistory` — builds indexed query predicates for proxy request history.
 - `internal/app/proxy/requestmeta` — passively observes bounded, allowlisted HTTP inference settings.
 - `internal/app/proxy/usagetap` — observes bounded provider response events without I/O or retaining response bodies.

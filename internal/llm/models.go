@@ -427,6 +427,11 @@ func reasoningEffortsForProviderBaseModel(provider, baseModel string) []string {
 			return efforts
 		}
 	}
+	if resolveProviderType(strings.ToLower(strings.TrimSpace(provider))) == "copilot" {
+		if efforts, found := rp.CopilotCachedReasoningEfforts(baseModel); found {
+			return efforts
+		}
+	}
 	for _, entry := range resolveProviderModelEntries(provider) {
 		if entry.ID != baseModel {
 			continue
@@ -597,6 +602,11 @@ func reasoningEffortsForEntry(provider string, entry ModelEntry) []string {
 	}
 	if resolveProviderType(strings.ToLower(strings.TrimSpace(provider))) == "grok" {
 		if efforts, found := rp.GrokCachedReasoningEfforts(entry.ID); found {
+			return efforts
+		}
+	}
+	if resolveProviderType(strings.ToLower(strings.TrimSpace(provider))) == "copilot" {
+		if efforts, found := rp.CopilotCachedReasoningEfforts(entry.ID); found {
 			return efforts
 		}
 	}

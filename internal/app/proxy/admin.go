@@ -234,7 +234,7 @@ func (s *Service) adminAPI(w http.ResponseWriter, r *http.Request, path string, 
 		return
 	}
 	switch {
-	case (path == "chatgpt/setup" || path == "grok/setup") && (r.Method == http.MethodPost || r.Method == http.MethodGet || r.Method == http.MethodDelete):
+	case (path == "chatgpt/setup" || path == "grok/setup" || path == "copilot/setup") && (r.Method == http.MethodPost || r.Method == http.MethodGet || r.Method == http.MethodDelete):
 		s.deviceSetupAPI(w, r, sess, strings.TrimSuffix(path, "/setup"))
 	case path == "claude/setup" && (r.Method == http.MethodPost || r.Method == http.MethodDelete):
 		s.nativeSetupAPI(w, r, claudeSetup)
@@ -254,6 +254,8 @@ func (s *Service) adminAPI(w http.ResponseWriter, r *http.Request, path string, 
 		s.state(w, sess)
 	case path == "providers" && r.Method == http.MethodPost:
 		s.createProvider(w, r)
+	case strings.HasPrefix(path, "providers/") && strings.HasSuffix(path, "/test") && r.Method == http.MethodPost:
+		s.providerCheckAPI(w, r, strings.TrimSuffix(strings.TrimPrefix(path, "providers/"), "/test"))
 	case strings.HasPrefix(path, "providers/") && (r.Method == http.MethodPut || r.Method == http.MethodDelete):
 		s.changeProvider(w, r, strings.TrimPrefix(path, "providers/"))
 	case path == "defaults" && r.Method == http.MethodPut:

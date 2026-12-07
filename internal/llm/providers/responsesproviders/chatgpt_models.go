@@ -31,6 +31,8 @@ const (
 	// https://github.com/openai/codex/releases/latest
 	// Older client versions receive an older catalog even with a forced refresh.
 	chatGPTModelsClientVersion = "0.167.0"
+	// ChatGPTModelsClientVersion lets the credential proxy request the same catalog.
+	ChatGPTModelsClientVersion = chatGPTModelsClientVersion
 	chatGPTModelsCacheFile     = "chatgpt_models_cache_v2.json"
 	chatGPTModelsCacheTTL      = 5 * time.Minute
 	chatGPTModelsTimeout       = 5 * time.Second

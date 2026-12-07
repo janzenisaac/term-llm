@@ -22,8 +22,8 @@ import (
 
 var copilotDefaultModel = config.DefaultProviderModel("copilot") // Broadly available Copilot model
 
-// copilotDefaultAPIURL is the default GitHub Copilot API base URL (for individual plans)
-// Business/Enterprise accounts use api.business.githubcopilot.com instead
+// copilotDefaultAPIURL is the fallback when a session names no API host.
+// Sessions report a plan-specific host such as api.individual.githubcopilot.com.
 const copilotDefaultAPIURL = "https://api.githubcopilot.com"
 
 // copilotTokenURL is the endpoint to exchange GitHub OAuth token for Copilot session token
@@ -34,11 +34,12 @@ const copilotTokenURL = "https://api.github.com/copilot_internal/v2/token"
 // for specific client identifiers. We use the VS Code Copilot extension's identifiers
 // as this is the standard approach used by third-party Copilot clients.
 const (
-	copilotUserAgent          = "GitHubCopilotChat/0.26.7"
-	copilotEditorVersion      = "vscode/1.96.0"
-	copilotPluginVersion      = "copilot-chat/0.26.7"
+	copilotUserAgent          = oauth.CopilotUserAgent
+	copilotEditorVersion      = oauth.CopilotEditorVersion
+	copilotPluginVersion      = oauth.CopilotPluginVersion
 	copilotIntegrationID      = "vscode-chat"
-	copilotAPIVersion         = "2025-04-01"
+	copilotAPIVersion         = oauth.CopilotAPIVersion       // Copilot API hosts
+	copilotGitHubAPIVersion   = oauth.CopilotGitHubAPIVersion // api.github.com copilot_internal
 	copilotOpenAIIntent       = "conversation-panel"
 	copilotSessionRefreshSkew = 1 * time.Minute // Refresh shortly before expiry to avoid unnecessary token roundtrips.
 )
@@ -219,7 +220,12 @@ func (p *CopilotProvider) isolateHelperConversation() Provider {
 }
 
 func (p *CopilotProvider) Stream(ctx context.Context, req Request) (Stream, error) {
-	req.MaxOutputTokens = ClampOutputTokens(req.MaxOutputTokens, chooseModel(req.Model, p.model))
+	route := p.route(req)
+	req.ReasoningEffort = route.effort
+	req.MaxOutputTokens = ClampOutputTokens(req.MaxOutputTokens, route.model)
+	if limit := p.outputLimit(route.model); limit > 0 && req.MaxOutputTokens > limit {
+		req.MaxOutputTokens = limit
+	}
 	// Check if OAuth token is expired
 	if p.creds.IsExpired() {
 		return nil, fmt.Errorf("Copilot token expired (re-run with --provider copilot to re-authenticate)")
@@ -233,15 +239,10 @@ func (p *CopilotProvider) Stream(ctx context.Context, req Request) (Stream, erro
 		return nil, err
 	}
 
-	model := chooseModel(req.Model, p.model)
-
-	// GPT-5+, codex, and reasoning models use Responses API
-	if useResponsesAPI(model) {
-		return p.streamResponses(ctx, req, model)
+	if route.responses {
+		return p.streamResponses(ctx, req, route.model)
 	}
-
-	// Older models (gpt-4.1, claude-sonnet, etc.) use Chat Completions
-	return p.streamChatCompletions(ctx, req, model)
+	return p.streamChatCompletions(ctx, req, route.model)
 }
 
 // streamChatCompletions streams using the Chat Completions API for older models
@@ -258,10 +259,11 @@ func (p *CopilotProvider) streamChatCompletions(ctx context.Context, req Request
 	}
 
 	chatReq := oaiChatRequest{
-		Model:    model, // Use the model passed from Stream()
-		Messages: messages,
-		Tools:    tools,
-		Stream:   true,
+		Model:           model, // Use the model passed from Stream()
+		Messages:        messages,
+		Tools:           tools,
+		ReasoningEffort: req.ReasoningEffort,
+		Stream:          true,
 		StreamOptions: &oaiStreamOptions{
 			IncludeUsage: true,
 		},
@@ -387,7 +389,7 @@ func (p *CopilotProvider) streamChatCompletions(ctx context.Context, req Request
 					CachedInputTokens:      cached,
 					ProviderRawInputTokens: chatResp.Usage.PromptTokens,
 					ProviderTotalTokens:    chatResp.Usage.TotalTokens,
-					ReasoningTokens:        chatResp.Usage.CompletionTokensDetails.ReasoningTokens,
+					ReasoningTokens:        chatResp.Usage.ReasoningTokenCount(),
 				}
 			}
 			for _, choice := range chatResp.Choices {
@@ -496,183 +498,13 @@ func (p *CopilotProvider) streamResponses(ctx context.Context, req Request, mode
 	if req.MaxOutputTokens > 0 {
 		responsesReq.MaxOutputTokens = req.MaxOutputTokens
 	}
-	// Handle reasoning effort - prefer request-level, fall back to provider-level
-	effort := p.effort
-	if req.ReasoningEffort != "" {
-		effort = req.ReasoningEffort
-	}
+	// Stream resolved the effort from the request, model suffix and catalog.
 	responsesReq.Reasoning = &ResponsesReasoning{Summary: "auto"}
-	if effort != "" {
-		responsesReq.Reasoning.Effort = effort
+	if req.ReasoningEffort != "" {
+		responsesReq.Reasoning.Effort = req.ReasoningEffort
 	}
 
 	return p.responsesClient.Stream(ctx, responsesReq, req.DebugRaw)
-}
-
-// copilotModelsResponse represents the response from the Copilot models API
-type copilotModelsResponse struct {
-	Data []copilotModel `json:"data"`
-}
-
-type copilotModel struct {
-	ID                  string              `json:"id"`
-	Name                string              `json:"name"`
-	Version             string              `json:"version"`
-	Vendor              string              `json:"vendor"`
-	Preview             bool                `json:"preview"`
-	ModelPickerCategory string              `json:"model_picker_category"` // "lightweight", "versatile", etc.
-	Capabilities        copilotCapabilities `json:"capabilities"`
-	// Limit fields are intentionally accepted in several shapes. Current Copilot
-	// responses use capabilities.limits, but accepting flat/top-level variants
-	// keeps the parser resilient if GitHub moves fields again.
-	Limits           copilotModelLimits `json:"limits"`
-	MaxPromptTokens  int                `json:"max_prompt_tokens"`
-	MaxInputTokens   int                `json:"max_input_tokens"`
-	InputTokenLimit  int                `json:"input_token_limit"`
-	ContextWindow    int                `json:"context_window"`
-	MaxContextWindow int                `json:"max_context_window_tokens"`
-	MaxOutputTokens  int                `json:"max_output_tokens"`
-}
-
-type copilotCapabilities struct {
-	Limits copilotModelLimits `json:"limits"`
-}
-
-type copilotModelLimits struct {
-	MaxPromptTokens  int `json:"max_prompt_tokens"`
-	MaxInputTokens   int `json:"max_input_tokens"`
-	InputTokenLimit  int `json:"input_token_limit"`
-	ContextWindow    int `json:"context_window"`
-	MaxContextWindow int `json:"max_context_window_tokens"`
-	MaxOutputTokens  int `json:"max_output_tokens"`
-}
-
-const copilotPracticalOutputReserve = 20_000
-
-func (m copilotModel) inputLimit() int {
-	// Prefer an explicit prompt/input budget from Copilot. That is the source of
-	// truth and avoids reverse-engineering context math.
-	if input := firstNonZero(
-		m.MaxPromptTokens,
-		m.MaxInputTokens,
-		m.InputTokenLimit,
-		m.Limits.MaxPromptTokens,
-		m.Limits.MaxInputTokens,
-		m.Limits.InputTokenLimit,
-		m.Capabilities.Limits.MaxPromptTokens,
-		m.Capabilities.Limits.MaxInputTokens,
-		m.Capabilities.Limits.InputTokenLimit,
-	); input > 0 {
-		return input
-	}
-
-	// Some Copilot responses expose only context-window and output metadata.
-	// term-llm almost never requests giant outputs from Copilot, so reserve at
-	// most 20K tokens instead of subtracting a huge theoretical max output.
-	contextWindow := firstNonZero(
-		m.MaxContextWindow,
-		m.ContextWindow,
-		m.Limits.MaxContextWindow,
-		m.Limits.ContextWindow,
-		m.Capabilities.Limits.MaxContextWindow,
-		m.Capabilities.Limits.ContextWindow,
-	)
-	if contextWindow <= 0 {
-		return 0
-	}
-	maxOutput := firstNonZero(
-		m.MaxOutputTokens,
-		m.Limits.MaxOutputTokens,
-		m.Capabilities.Limits.MaxOutputTokens,
-	)
-	return copilotInputLimit(contextWindow, maxOutput)
-}
-
-func copilotInputLimit(contextWindow, maxOutput int) int {
-	if contextWindow <= 0 {
-		return 0
-	}
-	reserve := maxOutput
-	if reserve <= 0 || reserve > copilotPracticalOutputReserve {
-		reserve = copilotPracticalOutputReserve
-	}
-	if reserve <= 0 {
-		return contextWindow
-	}
-	if reserve >= contextWindow {
-		return 0
-	}
-	return contextWindow - reserve
-}
-
-// ListModels fetches the live catalog. Only native and exactly registered
-// Copilot routes update an offline catalog.
-func (p *CopilotProvider) ListModels(ctx context.Context) ([]ModelInfo, error) {
-	if _, bound := proxyclient.Lookup(p.overrideBaseURL); bound || p.creds.Delegated() {
-		return listDelegatedCopilotModels(ctx, p.overrideBaseURL)
-	}
-
-	if err := p.ensureValidSession(ctx); err != nil {
-		return nil, fmt.Errorf("failed to initialize Copilot: %w", err)
-	}
-	endpoint := p.apiBaseURL + "/models"
-	if _, bound := proxyclient.Lookup(endpoint); bound {
-		return nil, errCopilotCatalogBinding
-	}
-	if err := p.validateInferenceHeaderScope(); err != nil {
-		return nil, err
-	}
-	models, err := fetchCopilotModels(ctx, endpoint, p.sessionToken, p.inferenceConfiguredHeaders())
-	return p.rememberCatalog(models, err)
-}
-
-func fetchCopilotModels(ctx context.Context, endpoint, token string, extras map[string]string) ([]ModelInfo, error) {
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	// Set required Copilot headers
-	setCopilotAPIHeaders(httpReq, token)
-	httpReq.Header.Set("Accept", "application/json")
-
-	resp, err := proxyclient.Do(directEndpointClient(copilotHTTPClient, endpoint, true, extras), httpReq)
-	if err != nil {
-		return nil, fmt.Errorf("Copilot models request failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-			return nil, fmt.Errorf("Copilot authentication failed: token may be invalid or expired")
-		}
-		return nil, newHTTPStatusError("Copilot", resp, body)
-	}
-
-	var modelsResp copilotModelsResponse
-	if err := json.Unmarshal(body, &modelsResp); err != nil {
-		return nil, fmt.Errorf("failed to decode models response: %w", err)
-	}
-
-	models := make([]ModelInfo, 0, len(modelsResp.Data))
-	for _, m := range modelsResp.Data {
-		displayName := m.Name
-		if m.Preview {
-			displayName += " (preview)"
-		}
-		models = append(models, ModelInfo{
-			ID:          m.ID,
-			DisplayName: displayName,
-			OwnedBy:     m.Vendor,
-			InputLimit:  m.inputLimit(),
-		})
-	}
-	return models, nil
 }
 
 // copilotSessionTokenResponse represents the response from the Copilot token exchange endpoint
@@ -778,7 +610,7 @@ func (p *CopilotProvider) setGitHubAPIHeaders(req *http.Request) {
 	req.Header.Set("User-Agent", copilotUserAgent)
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Github-Api-Version", copilotAPIVersion)
+	req.Header.Set("X-Github-Api-Version", copilotGitHubAPIVersion)
 	req.Header.Set("Editor-Version", copilotEditorVersion)
 	req.Header.Set("Editor-Plugin-Version", copilotPluginVersion)
 }
