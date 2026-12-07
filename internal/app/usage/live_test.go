@@ -19,7 +19,8 @@ import (
 )
 
 func TestLiveReportAgyBin(t *testing.T) {
-	stubAgyUsageConfig(t, &config.Config{})
+	legacy := false
+	stubAgyUsageConfig(t, &config.Config{Providers: map[string]config.ProviderConfig{"agy-bin": {Safe: &legacy}}})
 	agyUsageLookPath = func(string) (string, error) { return "/bin/agy", nil }
 	agyUsageCommand = func(context.Context, string) ([]byte, error) { return []byte(agyUsageFixture), nil }
 
@@ -165,7 +166,8 @@ func TestLiveReportRejectsUnsupportedProvider(t *testing.T) {
 }
 
 func TestLiveReportCanonicalizesProviderName(t *testing.T) {
-	stubAgyUsageConfig(t, &config.Config{})
+	legacy := false
+	stubAgyUsageConfig(t, &config.Config{Providers: map[string]config.ProviderConfig{"agy-bin": {Safe: &legacy}}})
 	agyUsageLookPath = func(string) (string, error) { return "/bin/agy", nil }
 	agyUsageCommand = func(context.Context, string) ([]byte, error) { return []byte(agyUsageFixture), nil }
 

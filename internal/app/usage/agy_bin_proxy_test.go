@@ -131,7 +131,8 @@ func TestAgyBinUsageInvalidBindingNoFallback(t *testing.T) {
 }
 
 func TestAgyBinUsageWithoutBindingStaysDirect(t *testing.T) {
-	stubAgyUsageConfig(t, &config.Config{})
+	legacy := false
+	stubAgyUsageConfig(t, &config.Config{Providers: map[string]config.ProviderConfig{"agy-bin": {Safe: &legacy}}})
 	agyUsageLookPath = func(name string) (string, error) {
 		if name != "agy" {
 			t.Fatalf("look up %q, want agy", name)

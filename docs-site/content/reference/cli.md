@@ -99,6 +99,14 @@ Set preferences for an agent
 
 Display agent configuration
 
+### `term-llm agy-login`
+
+Sign in with agy's official safe-profile login flow
+
+| Flag | Type | Description |
+|---|---|---|
+| `--purge-legacy-copies` | bool | Remove legacy cached token copies and keychain links before logging in (never touches the original login) |
+
 ### `term-llm ask`
 
 Ask a question and stream the answer

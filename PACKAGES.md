@@ -20,6 +20,7 @@ One line per root-module package, generated from package doc comments by `make d
 - `internal/agents/gist` — provides GitHub Gist operations through the gh CLI.
 - `internal/agyproxy` — is the loopback HTTPS proxy between agy and Cloud Code.
 - `internal/app/agent` — holds agent preference commands and model-selection logic extracted from cmd.
+- `internal/app/agylogin` — runs the official Antigravity safe-profile login on the user's terminal.
 - `internal/app/ask` — implements the `term-llm ask` command: prompt input, model execution and persistence.
 - `internal/app/auth` — implements `term-llm auth` login, status and logout for OAuth providers.
 - `internal/app/chat` — runs the interactive `term-llm chat` TUI: orchestration, sessions, handover and reload.
@@ -93,7 +94,7 @@ One line per root-module package, generated from package doc comments by `make d
 - `internal/app/usage` — implements `term-llm usage`: local token reports plus provider billing and limit checks.
 - `internal/app/version` — implements `term-llm version` over linker-injected build metadata.
 - `internal/app/video` — implements recoverable video generation and existing-job retrieval.
-- `internal/appdata` — resolves term-llm's XDG data directory.
+- `internal/appdata` — resolves term-llm's XDG data and durable state directories.
 - `internal/atomicfile` — replaces files atomically and flushes the containing directory where the platform supports it.
 - `internal/audio` — implements the text-to-speech providers behind `term-llm audio`.
 - `internal/authoridentity` — validates display-only sender identities and records CLI authors without replacing directory metadata.
@@ -160,6 +161,7 @@ One line per root-module package, generated from package doc comments by `make d
 - `internal/llm/factory` — concrete inference constructors.
 - `internal/llm/filemime` — canonicalizes upload media types and defines accepted file MIME types.
 - `internal/llm/mockprovider` — provides a scripted provider for engine tests with recorded requests.
+- `internal/llm/providers/agyacp` — wraps the unmodified Antigravity harness through ACP, with isolated customization directories and term-llm tools exposed through MCP.
 - `internal/llm/providers/anthropic` — implements the Anthropic Messages API provider and model catalog.
 - `internal/llm/providers/bedrock` — implements the AWS Bedrock transport for Anthropic Messages.
 - `internal/llm/providers/clibin` — implements the CLI-binary providers claude-bin, cursor-bin, grok-bin, agy-bin and vibe-bin.
@@ -226,6 +228,7 @@ One line per root-module package, generated from package doc comments by `make d
 - `internal/session/searchrank` — ranks sessions by title and conversation matches.
 - `internal/session/transcript` — adapts session writes to optional revision capabilities and identifies response-owned output.
 - `internal/session/transcriptprefix` — compares persisted transcript prefixes for replacement and compaction.
+- `internal/sessiondelete` — coordinates session deletion with best-effort cleanup of provider-owned native conversations, shared by CLI and terminal surfaces.
 - `internal/sessiontitle` — generates and validates short and long LLM session titles.
 - `internal/share` — defines provider-neutral transcript sharing.
 - `internal/shellcmd` — resolves the user's shell and the argv used to run a command or an interactive session on each platform, and quote-aware approval parsing.

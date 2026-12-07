@@ -219,6 +219,14 @@ func (h *providerTurnToolEvents) handleSync(event core.Event) error {
 	}
 	response := event.ToolResponse
 	supervisor.dispatch(call, func(toolCtx context.Context) toolCallOutcome {
+		if event.ToolContext != nil {
+			var cancel context.CancelFunc
+			toolCtx, cancel = context.WithCancel(toolCtx)
+			stop := context.AfterFunc(event.ToolContext, cancel)
+			defer stop()
+			defer cancel()
+		}
+
 		_, evidence := supervisor.evidenceFor(call.ID)
 		approvalResults := append([]core.Message(nil), committedResults...)
 		for _, prior := range evidence {

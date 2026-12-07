@@ -5,6 +5,7 @@ import (
 
 	"github.com/term-llm/term-llm/internal/config"
 	"github.com/term-llm/term-llm/internal/llm/core"
+	"github.com/term-llm/term-llm/internal/llm/providers/agyacp"
 	"github.com/term-llm/term-llm/internal/llm/providers/ollama"
 	"github.com/term-llm/term-llm/internal/llm/providers/responsesproviders"
 )
@@ -87,6 +88,9 @@ func expandModelIDsForDiscovery(cfg *config.Config, provider string, ids []strin
 }
 
 func scopedDiscoveryCatalog(cfg *config.Config, provider string) ([]core.ModelInfo, bool) {
+	if SafeAgyConfigured(cfg, provider) {
+		return agyacp.CachedModels(), true
+	}
 	if catalog, _, delegated := DelegatedModelCatalog(cfg, provider); delegated {
 		return catalog, true
 	}

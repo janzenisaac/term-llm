@@ -13,6 +13,7 @@ import (
 	"github.com/term-llm/term-llm/internal/config"
 	"github.com/term-llm/term-llm/internal/llm"
 	"github.com/term-llm/term-llm/internal/llm/core"
+	"github.com/term-llm/term-llm/internal/llm/factory"
 	"github.com/term-llm/term-llm/internal/llm/providers/clibin"
 	"github.com/term-llm/term-llm/internal/llm/providers/gemini"
 	"github.com/term-llm/term-llm/internal/providerspec"
@@ -127,7 +128,7 @@ func (o *Options) Run(cmd *cobra.Command, args []string) error {
 	} else {
 		models, err = lister.ListModels(ctx)
 	}
-	if err == nil {
+	if err == nil && (providerType != config.ProviderTypeAgyBin || !providerCfg.AgySafeEnabled()) {
 		refreshModelListCaches(providerType, models)
 	}
 	if err != nil {
@@ -212,7 +213,7 @@ var modelListerConstructors = map[providerspec.ModelListing]modelListerConstruct
 		return clibin.NewGrokBinProvider(providerCfg.Model, providerCfg.Env), nil
 	},
 	providerspec.ModelListingAgyBin: func(providerName string, providerType config.ProviderType, providerCfg config.ProviderConfig, configured bool) (ModelLister, error) {
-		return clibin.NewAgyBinProvider(providerCfg.Model, providerCfg.Env), nil
+		return factory.NewAgyProvider(&providerCfg)
 	},
 	providerspec.ModelListingClaudeBin: func(providerName string, providerType config.ProviderType, providerCfg config.ProviderConfig, configured bool) (ModelLister, error) {
 		lister := liveCLIBinModelLister{list: clibin.NewClaudeBinProvider(providerCfg.Model, providerCfg.Env).ListModels, providerName: providerName}

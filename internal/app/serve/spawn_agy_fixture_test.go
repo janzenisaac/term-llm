@@ -207,7 +207,8 @@ func newAgyLifecycleFixture(t *testing.T) *agyLifecycleFixture {
 	if err := os.WriteFile(filepath.Join(agentDir, "agent.yaml"), []byte("name: agy-child\nmodel: agy-bin:gemini-3-flash\nskills: none\nmax_turns: 4\ntools:\n  enabled: [spawn_script, shell]\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	f.cfg = &config.Config{DefaultProvider: "debug", Providers: map[string]config.ProviderConfig{"debug": {Model: "fast", FastModel: "fast"}, "agy-bin": {Type: "agy-bin", Model: "gemini-3-flash"}}, Agents: config.AgentsConfig{SearchPaths: []string{agentsDir}}, Sessions: config.SessionsConfig{Enabled: true, Path: f.dbPath}}
+	legacy := false
+	f.cfg = &config.Config{DefaultProvider: "debug", Providers: map[string]config.ProviderConfig{"debug": {Model: "fast", FastModel: "fast"}, "agy-bin": {Type: "agy-bin", Model: "gemini-3-flash", Safe: &legacy}}, Agents: config.AgentsConfig{SearchPaths: []string{agentsDir}}, Sessions: config.SessionsConfig{Enabled: true, Path: f.dbPath}}
 	return f
 }
 

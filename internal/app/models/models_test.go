@@ -17,6 +17,7 @@ import (
 	"github.com/term-llm/term-llm/internal/config"
 	"github.com/term-llm/term-llm/internal/llm"
 	"github.com/term-llm/term-llm/internal/llm/core"
+	"github.com/term-llm/term-llm/internal/llm/providers/agyacp"
 	"github.com/term-llm/term-llm/internal/llm/providers/clibin"
 	"github.com/term-llm/term-llm/internal/providerspec"
 )
@@ -143,6 +144,9 @@ exit 1
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("TERM_LLM_AGY_PROXY_ROOT", "")
+	t.Setenv("TERM_LLM_CLI_WIRE_TRACE", "")
 
 	opts := Options{LoadConfig: config.Load}
 	oldProvider, oldJSON := opts.Provider, opts.JSON
@@ -190,8 +194,16 @@ exit 1
 	if !slices.Equal(models[2].ReasoningEfforts, []string{"medium"}) {
 		t.Fatalf("gpt-oss-120b efforts = %v, want [medium]", models[2].ReasoningEfforts)
 	}
-	if cached := clibin.GetCachedAgyBinModels(); !slices.Equal(cached, want) {
-		t.Fatalf("cached models = %v, want %v", cached, want)
+	cachedInfos := agyacp.CachedModels()
+	cached := make([]string, 0, len(cachedInfos))
+	for _, model := range cachedInfos {
+		cached = append(cached, model.ID)
+	}
+	if !slices.Equal(cached, want) {
+		t.Fatalf("cached safe models = %v, want %v", cached, want)
+	}
+	if legacy := clibin.GetCachedAgyBinModels(); len(legacy) != 0 {
+		t.Fatalf("default safe listing contaminated legacy cache: %v", legacy)
 	}
 }
 

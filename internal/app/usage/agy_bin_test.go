@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/term-llm/term-llm/internal/config"
 	"github.com/term-llm/term-llm/internal/llm/providerusage"
 )
 
@@ -170,11 +171,8 @@ func TestRunAgyUsageCommandUsesZeroTokenPrintCommand(t *testing.T) {
 }
 
 func TestRunAgyBinUsageJSON(t *testing.T) {
-	originalLookPath, originalCommand := agyUsageLookPath, agyUsageCommand
-	defer func() {
-		agyUsageLookPath = originalLookPath
-		agyUsageCommand = originalCommand
-	}()
+	legacy := false
+	stubAgyUsageConfig(t, &config.Config{Providers: map[string]config.ProviderConfig{"agy-bin": {Safe: &legacy}}})
 	agyUsageLookPath = func(name string) (string, error) {
 		if name != "agy" {
 			t.Fatalf("binary lookup = %q", name)
@@ -198,8 +196,8 @@ func TestRunAgyBinUsageJSON(t *testing.T) {
 }
 
 func TestRunAgyBinUsageRequiresCLI(t *testing.T) {
-	originalLookPath := agyUsageLookPath
-	defer func() { agyUsageLookPath = originalLookPath }()
+	legacy := false
+	stubAgyUsageConfig(t, &config.Config{Providers: map[string]config.ProviderConfig{"agy-bin": {Safe: &legacy}}})
 	agyUsageLookPath = func(string) (string, error) { return "", errors.New("not found") }
 
 	var out bytes.Buffer

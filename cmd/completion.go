@@ -149,7 +149,7 @@ func configModelCandidates(provider string, cfg *config.Config) []string {
 }
 
 func refreshAgyBinCompletionCache(toComplete string, cfg *config.Config) {
-	refreshCLIBinCompletionCache(toComplete, cfg, config.ProviderTypeAgyBin, agyBinCompletionRefreshTimeout, refreshAgyBinModelsForCompletion)
+	refreshModeAwareAgyCompletionCache(toComplete, cfg)
 }
 
 func refreshGrokBinCompletionCache(toComplete string, cfg *config.Config) {

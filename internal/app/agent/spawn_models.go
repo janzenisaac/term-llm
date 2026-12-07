@@ -10,6 +10,7 @@ import (
 	"github.com/term-llm/term-llm/internal/app/providers"
 	"github.com/term-llm/term-llm/internal/config"
 	"github.com/term-llm/term-llm/internal/llm"
+	"github.com/term-llm/term-llm/internal/llm/factory"
 	"github.com/term-llm/term-llm/internal/llm/providers/clibin"
 )
 
@@ -40,7 +41,7 @@ func (c SpawnModelCatalog) spawnModelProviders() []string {
 	}
 	has := c.hasLocalCredentials
 	if has == nil {
-		has = spawnModelCredentials.Has
+		has = func(name string) bool { return spawnModelCredentials.HasForConfig(c.cfg, name) }
 	}
 	var names []string
 	for _, p := range providers.BuildListWith(c.cfg, has) {
@@ -104,7 +105,11 @@ func (c SpawnModelCatalog) resolveAgyShorthand(ctx context.Context, provider, mo
 	if err := pc.ResolveForInference(); err != nil {
 		return "", fmt.Errorf("resolve provider %q configuration: %w", provider, err)
 	}
-	return clibin.NewAgyBinProvider(pc.Model, pc.Env).ResolveModelShorthand(ctx, model)
+	p, err := factory.NewAgyProvider(&pc)
+	if err != nil {
+		return "", err
+	}
+	return p.ResolveModelShorthand(ctx, model)
 }
 
 const maxSpawnProviderSuggestions = 3

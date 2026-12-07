@@ -98,14 +98,21 @@ func runAgyBinUsage(parent context.Context, out io.Writer, jsonOutput bool) erro
 // withAgyBinUsage fetches agy's quota data and passes it to handle. One
 // redaction scope keeps the proxy token out of every error, including handle's.
 func withAgyBinUsage(parent context.Context, handle func(raw json.RawMessage, report agyBinUsageReport, source string) error) error {
-	binding, err := configuredAgyUsageProxy()
+	cfg, err := loadProviderUsageConfig()
 	if err != nil {
-		return err
+		return fmt.Errorf("could not load Antigravity proxy usage configuration: %w", err)
 	}
-	return withAgyBinUsageBinding(parent, binding, handle)
+	return withAgyBinUsageWithConfig(parent, cfg, proxyclient.AgyNativeKind, handle)
 }
 
 func withAgyBinUsageWithConfig(parent context.Context, cfg *config.Config, providerName string, handle func(raw json.RawMessage, report agyBinUsageReport, source string) error) error {
+	var pc *config.ProviderConfig
+	if cfg != nil {
+		pc = cfg.GetProviderConfig(providerName)
+	}
+	if pc.AgySafeEnabled() {
+		return withSafeAgyUsage(parent, pc, handle)
+	}
 	binding, err := configuredAgyUsageProxyFor(cfg, providerName)
 	if err != nil {
 		return err

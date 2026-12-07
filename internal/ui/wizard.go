@@ -25,7 +25,11 @@ type providerOption struct {
 }
 
 // detectAvailableProviders checks which providers have credentials configured
-func detectAvailableProviders() []providerOption {
+func detectAvailableProviders(configs ...*config.Config) []providerOption {
+	var cfg *config.Config
+	if len(configs) > 0 {
+		cfg = configs[0]
+	}
 	options := make([]providerOption, 0, len(providerspec.All()))
 	specs := providerspec.All()
 	sort.SliceStable(specs, func(i, j int) bool { return specs[i].Wizard.Order < specs[j].Wizard.Order })
@@ -34,10 +38,12 @@ func detectAvailableProviders() []providerOption {
 			continue
 		}
 		available := spec.APIKeyEnv != "" && strings.TrimSpace(os.Getenv(spec.APIKeyEnv)) != ""
-		if probe := wizardBinaryProbes[spec.Name]; probe != nil {
+		if llm.SafeAgyConfigured(cfg, spec.Name) || llm.SuppressLegacyAgyDiscovery(cfg, spec.Name) {
+			available = llm.ProviderHasLocalCredentialsForConfig(cfg, spec.Name)
+		} else if probe := wizardBinaryProbes[spec.Name]; probe != nil {
 			available = probe()
 		} else if spec.Availability != "" {
-			available = llm.ProviderHasLocalCredentials(spec.Name)
+			available = llm.ProviderHasLocalCredentialsForConfig(cfg, spec.Name)
 		}
 		options = append(options, providerOption{name: spec.Wizard.Label, value: spec.Name, available: available, hint: spec.Wizard.Hint})
 	}

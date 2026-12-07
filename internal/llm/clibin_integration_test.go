@@ -22,8 +22,23 @@ func TestCreateProviderFromConfigAgyBin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := provider.(*clibin.AgyBinProvider); !ok {
+	if _, ok := provider.(factory.AgyProvider); !ok {
 		t.Fatalf("provider = %T", provider)
+	}
+	yes := true
+	safeProvider, err := factory.Create("agy-bin", &config.ProviderConfig{Model: "gemini-4-neon-high", Safe: &yes}, factoryOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrapped := WrapWithRetry(safeProvider, DefaultRetryConfig())
+	if got := HelperPromptByteBudget(wrapped); got != 150_000 {
+		t.Fatalf("HelperPromptByteBudget(wrapped agy-bin safe) = %d, want 150000", got)
+	}
+	if !SupportsHelperBoundaryFork(wrapped) {
+		t.Fatal("wrapped agy-bin safe provider does not advertise HelperBoundaryForker")
+	}
+	if _, ok := wrapped.(engine.ProviderCleaner); !ok {
+		t.Fatal("wrapped agy-bin safe provider does not implement ProviderCleaner")
 	}
 }
 

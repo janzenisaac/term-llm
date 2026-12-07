@@ -56,24 +56,6 @@ func InferProviderType(name string, explicit ProviderType) ProviderType {
 	return ProviderTypeOpenAICompat
 }
 
-// ValidateProviderCompatibility rejects ambiguous legacy fields that a native
-// provider would otherwise ignore silently.
-func ValidateProviderCompatibility(name string, cfg *ProviderConfig) error {
-	if cfg == nil {
-		return nil
-	}
-	if InferProviderType(name, cfg.Type) == ProviderTypeGrok && (strings.TrimSpace(cfg.APIKey) != "" || strings.TrimSpace(cfg.ResolvedAPIKey) != "" || strings.TrimSpace(cfg.URL) != "" || (strings.TrimSpace(cfg.BaseURL) != "" && cfg.Type != ProviderTypeGrok)) {
-		return fmt.Errorf("provider %q now selects Grok subscription OAuth and cannot use api_key/url or a legacy implicit base_url; set explicit type: grok to override the subscription API; set explicit type: xai for the public xAI API or type: openai_compatible for a custom endpoint", name)
-	}
-	if len(cfg.Headers) > 0 {
-		spec, ok := providerspec.ByType(InferProviderType(name, cfg.Type))
-		if !ok || spec.HeaderPolicy != providerspec.HeaderPolicyHTTP {
-			return fmt.Errorf("provider %q: headers is only supported for providers with a term-llm HTTP transport", name)
-		}
-	}
-	return nil
-}
-
 // ResponsesConfig controls advanced OpenAI Responses API execution features.
 // It is separate from ReasoningConfig, which only governs display/export.
 type ResponsesConfig struct {
@@ -144,6 +126,7 @@ type ProviderConfig struct {
 	Env                       map[string]string     `mapstructure:"env"`                         // Extra subprocess env vars for providers that shell out (e.g. claude-bin)
 	Headers                   map[string]string     `mapstructure:"headers"`                     // Extra endpoint-scoped HTTP headers for term-llm-owned transports (values support ${ENV}, $(), op://, file://)
 	EnableHooks               bool                  `mapstructure:"enable_hooks"`                // Opt in to Claude Code hooks for claude-bin (disabled by default)
+	Safe                      *bool                 `mapstructure:"safe"`                        // agy-bin: unmodified ACP harness; nil defaults to true except for proxy-bound configs
 	ThinkingSummaries         *bool                 `mapstructure:"thinking_summaries"`          // claude-bin: nil streams Claude's thinking summaries; false opts out
 	UseWebSocket              bool                  `mapstructure:"use_websocket"`               // Enable Responses-over-WebSocket for providers that support it
 	Enabled                   *bool                 `mapstructure:"enabled"`                     // false disables the provider even when credentials are detected; nil means enabled
@@ -1647,6 +1630,9 @@ func needsLazyResolve(value string) bool {
 // Expensive operations (op://, file://, srv://, $()) are deferred - call ResolveForInference() before use.
 func resolveProviderCredentials(name string, cfg *ProviderConfig) error {
 	cfg.headerProviderType = InferProviderType(name, cfg.Type)
+	if err := validateSafeProxy(cfg); err != nil {
+		return err
+	}
 	if cfg.ProxyBinding != "" {
 		return cfg.resolveProxyCredentials(name)
 	}
@@ -1751,6 +1737,9 @@ func resolveProviderEnv(cfg *ProviderConfig) {
 // ResolveForInference performs lazy resolution of expensive config values (op://, file://, srv://, $()).
 // Call this before creating a provider for inference.
 func (cfg *ProviderConfig) ResolveForInference() error {
+	if err := validateSafeProxy(cfg); err != nil {
+		return err
+	}
 	if cfg.ProxyBinding != "" {
 		return cfg.inferenceReadyError()
 	}

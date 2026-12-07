@@ -100,14 +100,22 @@ func TestRefreshAgyBinCompletionCache(t *testing.T) {
 		return nil
 	}
 
+	legacy := false
 	cfg := &config.Config{Providers: map[string]config.ProviderConfig{
 		"my-agy": {
 			Type:  config.ProviderTypeAgyBin,
+			Safe:  &legacy,
 			Model: "gemini-3.8-flash-high",
 			Env:   map[string]string{"AGY_TEST": "value"},
 		},
+		"proxy-agy": {
+			Type:         config.ProviderTypeAgyBin,
+			ProxyBinding: "https://proxy.example.test/agy",
+			Model:        "gemini-3.8-flash-high",
+		},
 		"pinned-agy": {
 			Type:   config.ProviderTypeAgyBin,
+			Safe:   &legacy,
 			Models: []string{"gemini-custom"},
 		},
 	}}
@@ -117,9 +125,10 @@ func TestRefreshAgyBinCompletionCache(t *testing.T) {
 		t.Fatalf("refresh calls/model/env = %d/%q/%v", calls, gotModel, gotEnv)
 	}
 
-	refreshAgyBinCompletionCache("agy-bin:", nil)
+	// Proxy-bound agy-bin with unset safe defaults to legacy refresh.
+	refreshAgyBinCompletionCache("proxy-agy:", cfg)
 	if calls != 2 {
-		t.Fatalf("built-in agy-bin refresh calls = %d, want 2", calls)
+		t.Fatalf("proxy-bound agy-bin refresh calls = %d, want 2", calls)
 	}
 
 	refreshAgyBinCompletionCache("my-agy", cfg)

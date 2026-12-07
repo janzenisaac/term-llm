@@ -206,6 +206,102 @@ Custom names such as `lmstudio` use `openai_compatible` endpoints; unknown names
 
 `debug` is a local test provider, not a hosted service. See the [compaction debugging example](/guides/debugging/#exercise-automatic-compaction-locally).
 
+### Antigravity safe mode (default ACP)
+
+`safe` is accepted **only** on an `agy-bin` provider, including named profiles:
+
+```yaml
+providers:
+  safe-agy:
+    type: agy-bin
+    model: gemini-4-neon-high
+```
+
+Unset (`nil`) defaults to **`safe: true`** for normal local profiles and to
+**`safe: false`** for shared-login proxy configurations. Explicit `safe: true`
+always wins (including over proxy bindings, which safe mode refuses), and
+explicit `safe: false` retains the existing legacy implementation. There is no
+automatic downgrade from safe mode to legacy. Safe mode is **designed to comply
+with the Antigravity terms; not confirmed by Google**. Tested with agy **1.5.25**;
+older versions must advertise all required ACP capabilities before a turn can start.
+
+**Operating contract:** agy owns inference, model requests, tool selection, its
+entire tool loop, native conversation history and compaction. term-llm is the
+ACP client/UI and an authenticated local MCP tool server. It neither intercepts
+traffic nor reads, copies, links or refreshes credentials. The custom agent keeps
+agy's harness (`excludeDefaultComponents: false`, `inheritCustomizations: false`,
+`tools: []`); there is no harness-stripping option. agy's resource/task tools and
+notices remain. System instructions use the supported `systemPrompt.append`
+extension, resent on every session open/resume/load.
+
+Inference uses **real HOME**, with process and ACP cwd both set to an isolated,
+term-llm-owned `neutral/` git root. The user's workspace appears only in an
+appended `<workspace>` block; workspace rules, agents, hooks and MCP configs are
+not loaded by agy. The fixed inference argv is:
+
+```text
+agy acp --agent term-llm --gemini-dir <session-dir> --app-data-dir ../../home/.gemini/antigravity-cli
+```
+
+**Ancestor isolation:** git must be installed. agy 1.5.25 walks cwd ancestors
+and can load a parent agent, rules or AGENTS.md even when cwd itself is empty.
+term-llm initializes neutral with `git init -q` and validates before every spawn
+that it is its own git toplevel and contains only `.git`. Contamination or a
+missing boundary is an error naming the path; there is no downgrade.
+
+There is no permission-bypass flag. ACP permission responses allow only
+the active turn's registered `mcp_term-llm_*` tools (plus `read_spill`); term-llm's own tool approvals remain authoritative.
+Shared-login proxy bindings and CLI wire audit are refused with an error naming
+`safe: false`. `--debug` shows safe ACP lifecycle/bridge diagnostics, not decrypted
+model traffic or authentication data. Serve compatibility endpoints, MCP sampling
+and benchmark behavior are unchanged.
+
+**Login and storage:** availability means `agy` is on PATH; term-llm does not
+probe the keychain or token file. macOS uses agy's existing keychain login. When
+agy reports authentication required (including on file-token platforms), run:
+
+```bash
+term-llm agy-login
+# Optional, explicitly requested cleanup of old cached copies/links:
+term-llm agy-login --purge-legacy-copies
+```
+
+agy performs the interactive login itself. The private durable store is
+`$XDG_STATE_HOME/term-llm/agy-safe/` (default
+`~/.local/state/term-llm/agy-safe/`), not the cache:
+
+```text
+home/.gemini/antigravity-cli/  # agy-owned conversations/brain/login store
+sessions/<id>/config/         # term-llm agent + authenticated MCP endpoint
+sessions/<id>/spills/         # term-llm session-scoped large text
+neutral/.git/                # validated git boundary; no other neutral entries
+```
+
+Usage calls `agy usage --json`, with real HOME on macOS and the safe profile HOME
+on file-token platforms; no quota API is called by term-llm. Session deletion
+asks agy to run `conversations clean -y <ids>` with the profile HOME, then removes
+only term-llm's session config/spills. Native cleanup failures warn rather than
+blocking term-llm history deletion. Owner-less session/ephemeral directories are
+collected after 24 hours; an active owner is never destructively cleaned. Existing legacy cached copies are offered
+for optional cleanup, never removed implicitly; `safe: false` can recreate them.
+One user and one entitlement use this profile. Processes are lazy, capped at
+four main processes with LRU eviction of idle ones, plus one context-queued
+ephemeral process, and expire after ten idle
+minutes. Shutdown closes stdin before terminating the process tree after five
+seconds. Tool sets rebind by restarting and resuming; interrupted turns are not
+automatically retried. Branches fork natively when supported, otherwise replay.
+
+| Difference from `safe: false` | Safe-mode behavior |
+|---|---|
+| Large tool output | 9,000-byte text budget including a UTF-8-safe head/tail preview and marker; full output is available with session-scoped `read_spill(id, offset)`. Native tool-result images remain image content. |
+| Large user text / attachments | Text above about 150 KB is spilled; the prompt names `read_spill`. Tool-free ephemeral requests instead refuse oversized text (their MCP config is empty). agy still owns image processing. |
+| Mismatched history | Fresh replay; at most the latest 200 messages, with an explicit omission marker. |
+| agy's sanitization | Invisible Unicode and ESC may be stripped; not restored. |
+| Harness and notices | About 7 KB of extra harness text (usually cached), resource/task tools and notices are retained. |
+| Context meter | Unknown until the first ACP `usage_update`. |
+| File-token login | One-time separate `term-llm agy-login`; term-llm never accesses the token. |
+| Shared-login proxy / wire audit | Not available in safe mode; explicit `safe: false` is required to use the legacy path. |
+
 ### OAuth sign-in and sign-out
 
 ```bash
