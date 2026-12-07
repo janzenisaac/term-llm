@@ -114,3 +114,31 @@ func TestSetOutputToolReset(t *testing.T) {
 		})
 	}
 }
+
+func TestSetOutputToolEnforcesSchemaBeforeCapture(t *testing.T) {
+	schema := map[string]any{
+		"type": "object", "required": []string{"result"},
+		"properties": map[string]any{"result": map[string]any{
+			"type": "object", "additionalProperties": false, "required": []string{"labels"},
+			"properties": map[string]any{"labels": map[string]any{"type": "array", "minItems": 1, "items": map[string]any{"type": "string"}}},
+		}},
+	}
+	for _, invalid := range []string{`{}`, `{"result":{}}`, `{"result":{"labels":[]}}`, `{"result":{"labels":[17]}}`, `{"result":{"labels":["okay"],"private-sentinel":"private-value"}}`} {
+		tool := NewSetOutputTool("submit", "", "", schema)
+		_, err := tool.Execute(context.Background(), json.RawMessage(invalid))
+		if err == nil || strings.Contains(err.Error(), "private-") || tool.Captured() || tool.Value() != "" {
+			t.Fatalf("expected a sanitized rejection and no capture; got %v, captured=%v", err, tool.Captured())
+		}
+		const valid = `{"result":{"labels":["okay"]}}`
+		if _, err := tool.Execute(context.Background(), json.RawMessage(valid)); err != nil || !tool.Captured() || tool.Value() != valid {
+			t.Fatalf("corrected output not captured: %v", err)
+		}
+	}
+}
+
+func TestSetOutputToolRejectsUnresolvableSchema(t *testing.T) {
+	tool := NewSetOutputTool("submit", "", "", map[string]any{"type": "object", "$ref": "https://example.invalid/schema"})
+	if _, err := tool.Execute(context.Background(), json.RawMessage(`{}`)); err == nil || tool.Captured() {
+		t.Fatal("unresolved schema accepted output")
+	}
+}

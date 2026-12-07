@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+
+	"github.com/google/jsonschema-go/jsonschema"
 
 	"github.com/term-llm/term-llm/internal/llm/core"
 )
@@ -18,14 +21,16 @@ type SetOutputTool struct {
 	paramName   string // Legacy string parameter name; empty for a typed object
 	description string // Tool description
 	schema      map[string]interface{}
-	value       string // Captured value
-	captured    bool   // Whether output was captured
+	validator   *jsonschema.Resolved // nil for legacy string or an unusable typed schema
+	value       string               // Captured value
+	captured    bool                 // Whether output was captured
 }
 
 // NewSetOutputTool creates an output tool. A nil schema uses the legacy
 // single-string parameter; a non-nil schema captures the complete argument
 // object as JSON.
 func NewSetOutputTool(name, paramName, description string, schema map[string]interface{}) *SetOutputTool {
+	var validator *jsonschema.Resolved
 	if schema == nil {
 		if paramName == "" {
 			paramName = "content"
@@ -43,6 +48,12 @@ func NewSetOutputTool(name, paramName, description string, schema map[string]int
 		}
 	} else {
 		paramName = ""
+		// Compile locally once. Resolve without a loader deliberately rejects
+		// external references: configuring a tool must never perform I/O.
+		var declared jsonschema.Schema
+		if raw, err := json.Marshal(schema); err == nil && json.Unmarshal(raw, &declared) == nil {
+			validator, _ = declared.Resolve(nil)
+		}
 	}
 
 	return &SetOutputTool{
@@ -50,6 +61,7 @@ func NewSetOutputTool(name, paramName, description string, schema map[string]int
 		paramName:   paramName,
 		description: description,
 		schema:      schema,
+		validator:   validator,
 	}
 }
 
@@ -69,6 +81,14 @@ func (t *SetOutputTool) Execute(ctx context.Context, args json.RawMessage) (core
 		}
 		if object == nil {
 			return core.ToolOutput{}, fmt.Errorf("structured output must be a JSON object")
+		}
+		if t.validator == nil {
+			return core.ToolOutput{}, errors.New("invalid structured output tool schema")
+		}
+		if err := t.validator.Validate(object); err != nil {
+			// Validator errors can contain submitted values or untrusted keys.
+			// The provider already has both its arguments and the declared schema.
+			return core.ToolOutput{}, errors.New("output does not match the declared schema; correct the fields and resubmit using the same evidence")
 		}
 		var compact bytes.Buffer
 		if err := json.Compact(&compact, args); err != nil {
