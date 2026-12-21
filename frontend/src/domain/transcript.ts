@@ -969,6 +969,7 @@ export function sanitizeSession(
     mode: text(source.mode) || 'chat',
     origin: text(source.origin) || 'web',
     agent: text(source.agent),
+    dotChat: source.dot_chat === true,
     branchParentSessionId: text(source.branch_parent_session_id || source.branchParentSessionId),
     branchParentNumber:
       Number(source.branch_parent_number || source.branchParentNumber) || undefined,

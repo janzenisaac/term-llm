@@ -11,6 +11,7 @@ import { readJSON, writeJSON, type DraftMessage } from '../platform/storage';
 import { overlayManager } from '../platform/overlay-manager';
 import { compareSessionsByActivity } from '../stores/store-utils';
 import type { HubAgent } from '../stores/store-types';
+import { DotAvatar } from './DotAvatar';
 import { Icon } from './Icon';
 import { trapOverlayFocus } from './Overlay';
 import { Menu, useMenuKeyboard } from './Menu';
@@ -371,12 +372,12 @@ function SessionRow({
       data-session-agent={session.agent || undefined}
     >
       <button
-        class={`session-btn ${active ? 'active' : ''}`}
+        class={`session-btn ${active ? 'active' : ''}${session.dotChat ? ' session-btn-dot' : ''}`}
         data-chat-shortcut-eligible={
           shortcutEligible && !session.archived && !archiving ? '' : undefined
         }
         type="button"
-        aria-label={`${session.title || session.name || 'New chat'}${fork ? ` — ${fork}` : ''}${attentionLabel ? ` — ${attentionLabel}` : ''}${participantNames(session, store.viewer.value) ? ` — Participants: ${participantNames(session, store.viewer.value)}` : ''}`}
+        aria-label={`${session.title || session.name || 'New chat'}${session.dotChat ? ' — Dot conversation' : ''}${fork ? ` — ${fork}` : ''}${attentionLabel ? ` — ${attentionLabel}` : ''}${participantNames(session, store.viewer.value) ? ` — Participants: ${participantNames(session, store.viewer.value)}` : ''}`}
         aria-current={active ? 'page' : undefined}
         aria-keyshortcuts={reorderable ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
         title={session.longTitle || session.title}
@@ -392,8 +393,9 @@ function SessionRow({
           pinned!.move(offset, 'row');
         }}
       >
+        {session.dotChat && <DotAvatar sessionId={session.id} />}
         <span class="session-title">
-          {fork && (
+          {!session.dotChat && fork && (
             <>
               <Icon name="fork" class="glyph-icon session-fork-icon" />{' '}
             </>

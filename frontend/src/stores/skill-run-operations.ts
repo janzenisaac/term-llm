@@ -227,7 +227,10 @@ export class SkillRunOperations {
           requestId: id,
         };
         this.host.setRun(session.id, initialProjection(run));
-        this.host.patchSession(session.id, { activeResponseId: responseId });
+        this.host.patchSession(session.id, {
+          activeResponseId: responseId,
+          ...(name === 'dot' ? { dotChat: true } : {}),
+        });
         void this.host.streamResponse(responseId, session.id, 0);
       }
       this.host.modal.value = '';

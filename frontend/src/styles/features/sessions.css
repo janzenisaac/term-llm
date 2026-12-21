@@ -326,6 +326,81 @@
   overflow-wrap: anywhere;
 }
 
+.session-btn-dot {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 0.6rem;
+  align-content: center;
+}
+
+.session-dot-icon {
+  grid-row: 1 / 3;
+  align-self: center;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .session-dot-eyes {
+    animation: dot-look-around 13s ease-in-out infinite;
+    animation-delay: var(--dot-gaze-delay);
+  }
+
+  .session-dot-eyes path {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: dot-blink 13s ease-in-out infinite;
+    animation-delay: var(--dot-gaze-delay);
+  }
+
+  .session-row.is-active .session-dot-eyes {
+    animation-duration: 5s;
+  }
+}
+
+@keyframes dot-blink {
+  0%,
+  10%,
+  12%,
+  14%,
+  16%,
+  69%,
+  71%,
+  100% {
+    transform: scaleY(1);
+  }
+
+  11%,
+  15%,
+  70% {
+    transform: scaleY(0.15);
+  }
+}
+
+@keyframes dot-look-around {
+  0%,
+  18%,
+  100% {
+    transform: translate(0, 0);
+  }
+
+  27%,
+  42% {
+    transform: translate(-12px, 4px);
+  }
+
+  53%,
+  68% {
+    transform: translate(8px, -4px);
+  }
+
+  77%,
+  90% {
+    transform: translate(-4px, 9px);
+  }
+}
+
 .session-meta {
   max-width: 100%;
   overflow: hidden;

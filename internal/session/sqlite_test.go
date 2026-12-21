@@ -401,7 +401,7 @@ func TestSQLiteStoreTranscriptReadDoesNotOccupyWriterConnection(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
-	readTx, err := store.transcriptReadDB().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	readTx, err := store.queryDB().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		t.Fatalf("begin transcript read: %v", err)
 	}

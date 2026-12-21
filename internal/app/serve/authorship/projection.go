@@ -53,6 +53,7 @@ func SteeringReceipt(lookup func(string) *session.Author, entry engine.QueuedSte
 // Project groups keep their existing summary wire contract; only attribution is added.
 type SidebarSummary struct {
 	session.SessionSummary
+	DotChat          bool             `json:"dot_chat,omitempty"`
 	CreatedBy        *session.Author  `json:"created_by,omitempty"`
 	Participants     []session.Author `json:"participants,omitempty"`
 	ParticipantCount *int             `json:"participant_count,omitempty"`

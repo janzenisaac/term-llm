@@ -464,7 +464,7 @@ func TestTranscriptPromptsAndJumpUseOrderedPhysicalIndexSeeks(t *testing.T) {
 
 	for _, tc := range queries {
 		t.Run(tc.name, func(t *testing.T) {
-			rows, err := store.transcriptReadDB().QueryContext(ctx, tc.sql, tc.args...)
+			rows, err := store.queryDB().QueryContext(ctx, tc.sql, tc.args...)
 			if err != nil {
 				t.Fatalf("EXPLAIN QUERY PLAN: %v", err)
 			}

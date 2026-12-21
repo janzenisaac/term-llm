@@ -16,6 +16,7 @@ import (
 	"github.com/term-llm/term-llm/internal/session/modelevidence"
 	"github.com/term-llm/term-llm/internal/session/notificationdb"
 	"github.com/term-llm/term-llm/internal/session/promptnav"
+	"github.com/term-llm/term-llm/internal/session/skillhistory"
 )
 
 func (s *SQLiteStore) AddMessage(ctx context.Context, sessionID string, msg *Message) error {
@@ -1200,17 +1201,15 @@ func transcriptRowHasDisplayBody(role core.Role, parts []core.Part, planToolCall
 	return promptnav.RowHasDisplayBody(role, parts, planToolCalls)
 }
 
+func (s *SQLiteStore) SessionsWithDirectSkill(ctx context.Context, ids []string, name string) (map[string]bool, error) {
+	return skillhistory.SessionsWithDirectSkill(ctx, s.queryDB(), ids, name)
+}
+
 func (s *SQLiteStore) queryDB() *sql.DB {
 	if s.readDB != nil {
 		return s.readDB
 	}
 	return s.db
-}
-
-// transcriptReadDB is retained for focused transcript callers and tests; all
-// ordinary read-only queries share the same WAL reader lane.
-func (s *SQLiteStore) transcriptReadDB() *sql.DB {
-	return s.queryDB()
 }
 
 func (s *SQLiteStore) responseRunStateReadDB() *sql.DB {
@@ -1271,7 +1270,7 @@ func (s *SQLiteStore) GetResponseRunStartState(ctx context.Context, sessionID st
 // GetTranscriptSnapshot returns the complete transcript envelope from one
 // SQLite read transaction.
 func (s *SQLiteStore) GetTranscriptSnapshot(ctx context.Context, sessionID string) (TranscriptSnapshot, error) {
-	tx, err := s.transcriptReadDB().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	tx, err := s.queryDB().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return TranscriptSnapshot{}, fmt.Errorf("begin transcript index read: %w", err)
 	}
@@ -1378,7 +1377,7 @@ func (s *SQLiteStore) GetTranscriptIndex(ctx context.Context, sessionID string) 
 // durable rows it expands to, so a giant tool turn never approaches SQLite's
 // variable limit.
 func (s *SQLiteStore) GetMessagesByTranscriptRanges(ctx context.Context, sessionID string, ranges []TranscriptRange) (int64, []Message, error) {
-	tx, err := s.transcriptReadDB().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	tx, err := s.queryDB().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return 0, nil, fmt.Errorf("begin transcript bodies read: %w", err)
 	}

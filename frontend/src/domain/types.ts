@@ -342,6 +342,7 @@ export interface Session {
   parentSessionId?: string;
   branchParentSessionId?: string;
   branchParentNumber?: number;
+  dotChat?: boolean;
   /** Delegated transcripts are readable but cannot start a top-level response. */
   delegated?: boolean;
   archived: boolean;

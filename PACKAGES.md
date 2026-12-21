@@ -103,6 +103,7 @@ One line per root-module package, generated from package doc comments by `make d
 - `internal/app/serve/sessionsearch` — handles session-search HTTP validation, querying and projection.
 - `internal/app/serve/sharing` — owns point-in-time session sharing HTTP endpoints and publisher caching.
 - `internal/app/serve/shell` — manages per-session PTY shell generations for `term-llm serve`.
+- `internal/app/serve/sidebarbadge` — projects sidebar badges from conversation metadata.
 - `internal/app/serve/sideweb` — owns the web side-question lifecycle, action dispatch and in-memory receipts.
 - `internal/app/serve/skillfiles` — exposes native skill catalogs, bundle files, drafts and previews to the owner Web API.
 - `internal/app/serve/uiasset` — serves embedded UI assets using a shared process-wide ETag and gzip cache.
@@ -262,6 +263,7 @@ One line per root-module package, generated from package doc comments by `make d
 - `internal/session/recall` — provides bounded, read-only views of a saved conversation and (on explicitly trusted personal hosts) other conversations with the same agent.
 - `internal/session/searchindex` — owns the frozen visible-message predicate and covering index for session search.
 - `internal/session/searchrank` — ranks sessions by title and conversation matches.
+- `internal/session/skillhistory` — queries persisted user skill activations.
 - `internal/session/titledb` — owns conditional refreshes of generated session titles.
 - `internal/session/transcript` — adapts session writes to optional revision capabilities and identifies response-owned output.
 - `internal/session/transcriptprefix` — compares persisted transcript prefixes for replacement and compaction.

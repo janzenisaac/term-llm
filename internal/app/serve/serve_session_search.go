@@ -24,7 +24,7 @@ func (s *serveServer) handleSessionsSearch(w http.ResponseWriter, r *http.Reques
 		for i := range rows {
 			entries[i] = rows[i].webSessionEntry
 		}
-		s.enrichSessionAuthors(ctx, entries)
+		s.enrichSidebarSessionMetadata(ctx, entries)
 		for i := range rows {
 			rows[i].webSessionEntry = entries[i]
 		}

@@ -246,7 +246,8 @@ func TestProductionBundleSizeBudgets(t *testing.T) {
 		// 547.58/164.34 kB. Keep the raw cap; the modal and exchange stay lazy.
 		// The ask-user prompt's Cmd/Ctrl+Enter shortcut and its hint stay
 		// eager with the prompt: 549.02/164.69 kB. Keep the raw cap.
-		"dist/app.js":                      {raw: 549_850, gzip: 164_700},
+		// The eager Scout avatar and Dot sidebar metadata measure 547.40/164.89 kB.
+		"dist/app.js":                      {raw: 549_850, gzip: 165_050},
 		"dist/chunks/FilePreviewModal.js":  {raw: 9_600, gzip: 3_800},
 		"dist/assets/FilePreviewModal.css": {raw: 4_800, gzip: 1_500},
 		"dist/chunks/branch-progress.js":   {raw: 7_700, gzip: 2_800},
@@ -339,7 +340,8 @@ func TestProductionBundleSizeBudgets(t *testing.T) {
 		// Inline .file-link chip styles in transcript.css measure 121.66/25.06 kB;
 		// the preview modal sheet stays lazy above.
 		// Sticky .transcript-jump-banner positioning adds ~100 raw bytes: 122.10/25.13 kB.
-		"dist/app.css": {raw: 122_250, gzip: 25_200},
+		// Scout’s avatar layout and reduced-motion-aware gaze/blink measure 122.97/25.39 kB.
+		"dist/app.css": {raw: 123_100, gzip: 25_525},
 		// Measured after the completed standalone port: 67.7/21.5 KiB JS and
 		// 16.7/4.1 KiB CSS. These limits retain modest growth headroom without
 		// allowing chat-only rendering dependencies into the Hub graph. The

@@ -51,7 +51,7 @@ func TestAuthorStampProjectionAndFilter(t *testing.T) {
 	}
 	summaries, _ := store.List(context.Background(), session.ListOptions{})
 	entries := []webSessionEntry{s.webSessionEntryFromSummary(summaries[0])}
-	s.enrichSessionAuthors(context.Background(), entries)
+	s.enrichSidebarSessionMetadata(context.Background(), entries)
 	if entries[0].CreatedBy == nil || entries[0].CreatedBy.ID != "alice" || entries[0].ParticipantCount == nil || *entries[0].ParticipantCount != 1 {
 		t.Fatalf("session projection=%+v", entries[0])
 	}
@@ -75,7 +75,7 @@ func TestAuthorStampProjectionAndFilter(t *testing.T) {
 	if err := store.ResetMessages(context.Background(), sess.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	s.enrichSessionAuthors(context.Background(), entries)
+	s.enrichSidebarSessionMetadata(context.Background(), entries)
 	if entries[0].ParticipantCount == nil || *entries[0].ParticipantCount != 0 || len(entries[0].Participants) != 0 {
 		t.Fatalf("empty participants must be explicit: %+v", entries[0])
 	}

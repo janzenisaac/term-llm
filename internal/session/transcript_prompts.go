@@ -18,13 +18,13 @@ type TranscriptWindowReader interface {
 }
 
 func (s *SQLiteStore) GetTranscriptPrompts(ctx context.Context, sessionID string, query promptnav.Query) (promptnav.Page, error) {
-	return promptnav.QuerySQLite(ctx, s.transcriptReadDB(), promptnav.SchemaFlags{HasTranscriptRev: s.hasTranscriptRev, HasMessageCompactionTail: s.hasMessageCompactionTail, HasMessageClientID: s.hasMessageClientID}, sessionID, query, ErrNotFound)
+	return promptnav.QuerySQLite(ctx, s.queryDB(), promptnav.SchemaFlags{HasTranscriptRev: s.hasTranscriptRev, HasMessageCompactionTail: s.hasMessageCompactionTail, HasMessageClientID: s.hasMessageClientID}, sessionID, query, ErrNotFound)
 }
 
 func (s *SQLiteStore) GetTranscriptPromptTurn(ctx context.Context, sessionID string, promptID int64) (int64, []Message, error) {
 	messages := make([]Message, 0)
 	flags := promptnav.SchemaFlags{HasTranscriptRev: s.hasTranscriptRev, HasMessageCompactionTail: s.hasMessageCompactionTail, HasMessageClientID: s.hasMessageClientID}
-	rev, err := promptnav.QueryPromptTurnRows(ctx, s.transcriptReadDB(), flags, sessionID, promptID, s.messageSelectCols(), ErrNotFound, func(rows *sql.Rows) error {
+	rev, err := promptnav.QueryPromptTurnRows(ctx, s.queryDB(), flags, sessionID, promptID, s.messageSelectCols(), ErrNotFound, func(rows *sql.Rows) error {
 		var scanErr error
 		if messages, scanErr = scanMessageRows(rows); scanErr != nil {
 			return scanErr
@@ -38,7 +38,7 @@ func (s *SQLiteStore) GetTranscriptPromptTurn(ctx context.Context, sessionID str
 func (s *SQLiteStore) GetTranscriptWindow(ctx context.Context, sessionID string, query promptnav.WindowQuery) (promptnav.WindowMeta, []Message, error) {
 	messages := make([]Message, 0)
 	flags := promptnav.SchemaFlags{HasTranscriptRev: s.hasTranscriptRev, HasMessageCompactionTail: s.hasMessageCompactionTail, HasMessageClientID: s.hasMessageClientID}
-	meta, err := promptnav.QueryWindowRows(ctx, s.transcriptReadDB(), flags, sessionID, query, s.messageSelectCols(), ErrNotFound, func(rows *sql.Rows) error {
+	meta, err := promptnav.QueryWindowRows(ctx, s.queryDB(), flags, sessionID, query, s.messageSelectCols(), ErrNotFound, func(rows *sql.Rows) error {
 		var scanErr error
 		if messages, scanErr = scanMessageRows(rows); scanErr != nil {
 			return scanErr
